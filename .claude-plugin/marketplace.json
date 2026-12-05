@@ -1,0 +1,5 @@
+{
+  "name": "kauppalista",
+  "owner": { "name": "jvahanii" },
+  "plugins": [{ "name": "supermarket-backdrop", "source": "./supermarket-backdrop" }]
+}
