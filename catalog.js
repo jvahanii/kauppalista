@@ -2,6 +2,9 @@
 (function () {
   'use strict';
 
+  // Oletusosastojen nimet käännetään käyttöliittymän kielelle.
+  var T = window.I18N ? window.I18N.t : function (text) { return text; };
+
   // Oletusjärjestys: tavallinen kulkujärjestys suomalaisessa ruokakaupassa.
   var DEPARTMENTS = [
     { id: 'hevi', name: 'Hedelmät ja vihannekset', emoji: '🥦' },
@@ -154,14 +157,127 @@
   add('lemmikki', '🐶', 'koiranruok =koira =koiran');
   add('lemmikki', '🐾', 'lemmik');
 
+  // Englanninkieliset tuotenimet (koko sana; monikko mukana).
+  function en(dept, emoji, words) {
+    add(dept, emoji, words.split(' ').map(function (w) { return '=' + w; }).join(' '));
+  }
+  en('hevi', '🍎', 'apple apples fruit fruits');
+  en('hevi', '🍌', 'banana bananas');
+  en('hevi', '🍊', 'orange oranges mandarin mandarins clementine clementines');
+  en('hevi', '🍋', 'lemon lemons lime limes');
+  en('hevi', '🍐', 'pear pears');
+  en('hevi', '🍇', 'grape grapes');
+  en('hevi', '🍓', 'strawberry strawberries raspberry raspberries');
+  en('hevi', '🫐', 'blueberry blueberries berries lingonberries');
+  en('hevi', '🥝', 'kiwi kiwis');
+  en('hevi', '🍍', 'pineapple');
+  en('hevi', '🍈', 'melon');
+  en('hevi', '🍉', 'watermelon');
+  en('hevi', '🍑', 'peach peaches nectarine nectarines');
+  en('hevi', '🥭', 'mango mangoes');
+  en('hevi', '🥑', 'avocado avocados');
+  en('hevi', '🍅', 'tomato tomatoes');
+  en('hevi', '🥒', 'cucumber cucumbers zucchini courgette');
+  en('hevi', '🫑', 'pepper peppers capsicum');
+  en('hevi', '🥬', 'lettuce salad spinach cabbage leek celery kale');
+  en('hevi', '🥦', 'broccoli cauliflower vegetables veggies');
+  en('hevi', '🥕', 'carrot carrots beetroot beetroots turnip swede');
+  en('hevi', '🥔', 'potato potatoes');
+  en('hevi', '🧅', 'onion onions');
+  en('hevi', '🧄', 'garlic');
+  en('hevi', '🍄', 'mushroom mushrooms');
+  en('hevi', '🫛', 'peas');
+  en('hevi', '🌿', 'parsley dill basil coriander herbs ginger chives');
+
+  en('leipa', '🍞', 'bread loaf toast');
+  en('leipa', '🥖', 'baguette rolls roll buns bun');
+  en('leipa', '🥐', 'croissant croissants pastry pastries');
+  en('leipa', '🫓', 'tortilla tortillas wraps pita');
+  en('leipa', '🥯', 'bagel bagels');
+  en('leipa', '🧁', 'muffin muffins');
+  en('leipa', '🍩', 'doughnut doughnuts donut donuts');
+  en('leipa', '🍰', 'cake cakes');
+  en('leipa', '🥧', 'pie pies');
+
+  en('liha', '🥩', 'meat beef steak mince lamb');
+  en('liha', '🍖', 'pork ham salami');
+  en('liha', '🍗', 'chicken turkey');
+  en('liha', '🥓', 'bacon');
+  en('liha', '🌭', 'sausage sausages hotdogs frankfurters');
+  en('liha', '🐟', 'fish salmon cod tuna');
+  en('liha', '🦐', 'shrimp shrimps prawns prawn');
+
+  en('maito', '🥛', 'milk cream');
+  en('maito', '🥣', 'yogurt yoghurt yogurts quark');
+  en('maito', '🧈', 'butter margarine');
+  en('juusto', '🧀', 'cheese cheeses');
+  en('munat', '🥚', 'egg eggs');
+
+  en('pakaste', '🧊', 'frozen ice');
+  en('pakaste', '🍦', 'icecream');
+  en('pakaste', '🍕', 'pizza pizzas');
+  en('pakaste', '🍟', 'fries chips');
+
+  en('kuiva', '🍝', 'pasta spaghetti macaroni noodles');
+  en('kuiva', '🍚', 'rice');
+  en('kuiva', '🌾', 'flour yeast');
+  en('kuiva', '🍬', 'sugar');
+  en('kuiva', '🧂', 'salt spices cinnamon vanilla');
+  en('kuiva', '🥣', 'oats oatmeal cereal muesli granola porridge');
+  en('kuiva', '☕', 'coffee');
+  en('kuiva', '🍵', 'tea');
+  en('kuiva', '🫖', 'cocoa');
+  en('kuiva', '🥫', 'beans lentils chickpeas corn soup');
+  en('kuiva', '🫒', 'oil olives olive');
+  en('kuiva', '🥫', 'ketchup mustard mayonnaise mayo sauce vinegar stock');
+  en('kuiva', '🍯', 'honey jam');
+
+  en('herkku', '🍫', 'chocolate');
+  en('herkku', '🍬', 'candy sweets licorice liquorice gum');
+  en('herkku', '🍪', 'biscuits biscuit cookies cookie crackers');
+  en('herkku', '🥜', 'nuts peanuts almonds');
+  en('herkku', '🍿', 'popcorn');
+  en('herkku', '🥔', 'crisps');
+
+  en('juoma', '🧃', 'juice');
+  en('juoma', '🥤', 'soda cola lemonade drinks');
+  en('juoma', '💧', 'water');
+  en('juoma', '🍺', 'beer beers cider');
+  en('juoma', '🍷', 'wine');
+
+  en('koti', '🧻', 'paper napkins tissues');
+  en('koti', '🧽', 'detergent dishwasher sponge cleaner');
+  en('koti', '🗑️', 'binbags');
+  en('koti', '🕯️', 'candle candles');
+  en('koti', '🔋', 'batteries battery');
+  en('koti', '💡', 'bulb bulbs');
+
+  en('hygienia', '🧴', 'shampoo conditioner lotion deodorant sunscreen');
+  en('hygienia', '🧼', 'soap');
+  en('hygienia', '🦷', 'toothpaste toothbrush floss');
+  en('hygienia', '🪒', 'razor razors');
+  en('hygienia', '🩹', 'plasters plaster bandaids');
+  en('hygienia', '💊', 'medicine painkillers ibuprofen paracetamol vitamins');
+  en('hygienia', '👶', 'nappies diapers wipes');
+  en('hygienia', '🌸', 'tampons pads');
+
+  en('lemmikki', '🐱', 'catfood');
+  en('lemmikki', '🐶', 'dogfood');
+
   function normalize(text) {
     return String(text || '').toLowerCase().replace(/[^a-zåäöéü0-9-]+/g, ' ').trim();
   }
 
   // Paras osuma: pidempi sana voittaa, ja sanan loppuosa painaa enemmän,
   // koska suomen yhdyssanassa viimeinen osa kertoo mikä tuote on (kahvimaito = maito).
+  // Kaksisanaiset englanninkieliset nimet yhdeksi sanaksi.
+  var PHRASES = [[/\bice cream\b/g, 'icecream'], [/\bdog food\b/g, 'dogfood'], [/\bcat food\b/g, 'catfood'],
+    [/\bbin bags\b/g, 'binbags'], [/\bhot dogs?\b/g, 'hotdogs']];
+
   function guess(name) {
-    var words = normalize(name).split(' ').filter(Boolean);
+    var text = normalize(name);
+    PHRASES.forEach(function (pair) { text = text.replace(pair[0], pair[1]); });
+    var words = text.split(' ').filter(Boolean);
     var best = null;
     var bestScore = 0;
     for (var i = 0; i < WORDS.length; i++) {
@@ -170,7 +286,7 @@
         var word = words[j];
         var score = 0;
         if (entry.exact) {
-          if (word === entry.stem) score = entry.stem.length + 60;
+          if (word === entry.stem) score = entry.stem.length + 60 + (j === words.length - 1 ? 10 : 0);
         } else {
           var at = word.lastIndexOf(entry.stem);
           if (at >= 0) {
@@ -184,7 +300,7 @@
       }
     }
     // "Pakastemustikat" kuuluu pakasteisiin, mutta emoji tulee mustikasta.
-    var frozen = words.some(function (word) { return word.indexOf('pakaste') === 0 || word.indexOf('pakast') === 0; });
+    var frozen = words.some(function (word) { return word.indexOf('pakaste') === 0 || word.indexOf('pakast') === 0 || word === 'frozen'; });
     if (frozen && best && best.dept !== 'koti' && best.dept !== 'pakaste') {
       return { dept: 'pakaste', emoji: best.emoji };
     }
@@ -197,7 +313,7 @@
   var defaultsById = {};
   DEPARTMENTS.forEach(function (dept, index) { defaultsById[dept.id] = { dept: dept, index: index }; });
   var all = DEPARTMENTS.map(function (dept) {
-    return { id: dept.id, name: dept.name, emoji: dept.emoji, custom: false, storeId: null };
+    return { id: dept.id, name: T(dept.name), emoji: dept.emoji, custom: false, storeId: null };
   });
   var byId = {};
 
@@ -213,7 +329,7 @@
     DEPARTMENTS.forEach(function (dept, i) {
       var row = custom[dept.id] || {};
       if (row.hidden && dept.id !== 'muut') return;
-      list.push({ id: dept.id, name: row.name || dept.name, emoji: row.emoji || dept.emoji, custom: false, storeId: null,
+      list.push({ id: dept.id, name: T(row.name || dept.name), emoji: row.emoji || dept.emoji, custom: false, storeId: null,
         sortKey: row.sort != null ? row.sort : 10000 + i });
     });
     (rows || []).forEach(function (row, i) {

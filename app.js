@@ -6,6 +6,9 @@
 
   var CONFIG = window.KAUPPALISTA;
   var CATALOG = window.KAUPPALISTA_CATALOG;
+  var I18N = window.I18N;
+  var t = I18N.t;
+  I18N.apply();
   var STORAGE_CODE = 'kauppalista.code';
   var STORAGE_PREFIX = 'kauppalista.';
   var MIN_CODE_LENGTH = 16;
@@ -193,7 +196,7 @@
           try { data = JSON.parse(text); } catch (e) { data = text; }
         }
         if (!response.ok) {
-          throw new Error(data && data.message ? data.message : 'Palvelin vastasi ' + response.status);
+          throw new Error(data && data.message ? data.message : t('Palvelin vastasi {status}', { status: response.status }));
         }
         return data;
       });
@@ -342,7 +345,7 @@
     if (existing && !existing.done) {
       var more = (existing.quantity || 1) + 1;
       setQuantity(existing.id, more);
-      setStatus(emojiFor(existing.name, existing.category) + ' ' + existing.name + ': ' + more + ' kpl');
+      setStatus(emojiFor(existing.name, existing.category) + ' ' + existing.name + ': ' + t('{n} kpl', { n: more }));
       return;
     }
     if (existing && existing.done) {
@@ -418,14 +421,14 @@
   function finishTrip() {
     var count = items.filter(function (item) { return item.done; }).length;
     if (!count) return;
-    if (!window.confirm('Tallennetaanko ' + count + ' ostettua tuotetta historiaan ja poistetaan ne listalta?')) return;
+    if (!window.confirm(t('Tallennetaanko {n} ostettua tuotetta historiaan ja poistetaan ne listalta?', { n: count }))) return;
     var forCode = code;
     mutate(
       function () { items = items.filter(function (item) { return !item.done; }); },
       function () { return rpc('clear_done', { p_code: forCode }); },
       'Kauppareissun tallennus epäonnistui.'
     ).then(function () {
-      setStatus('🎉 Kauppareissu tallennettu historiaan.');
+      setStatus(t('🎉 Kauppareissu tallennettu historiaan.'));
       refreshMeta();
     }, function () {});
   }
@@ -435,14 +438,14 @@
   function readdTrip(trip) {
     send('readd_trip', { p_code: code, p_id: trip.id }, 'Tuotteiden lisäys listalle epäonnistui.')
       .then(function (added) {
-        setStatus(added ? '📝 Lisättiin ' + added + ' tuotetta listalle.' : 'Tuotteet olivat jo listalla.');
+        setStatus(added ? t('📝 Lisättiin {n} tuotetta listalle.', { n: added }) : t('Tuotteet olivat jo listalla.'));
         refresh();
         showView('list');
       }, function () {});
   }
 
   function removeTrip(trip) {
-    if (!window.confirm('Poistetaanko tämä kauppareissu historiasta?')) return;
+    if (!window.confirm(t('Poistetaanko tämä kauppareissu historiasta?'))) return;
     trips = trips.filter(function (t) { return t.id !== trip.id; });
     renderHistory(true);
     send('remove_trip', { p_code: code, p_id: trip.id }, 'Reissun poisto epäonnistui.').catch(function () {});
@@ -456,7 +459,7 @@
     renderHistory(true);
     send('rename_trip', { p_code: code, p_id: trip.id, p_name: name || '' }, 'Reissun nimeäminen epäonnistui.')
       .then(function () {
-        setStatus(name ? '🧾 Reissun nimi: ' + name : '🧾 Reissun nimi poistettu.');
+        setStatus(name ? t('🧾 Reissun nimi: {name}', { name: name }) : t('🧾 Reissun nimi poistettu.'));
       }, function () {});
   }
 
@@ -468,7 +471,7 @@
   }
 
   function removeStore(store) {
-    if (!window.confirm('Poistetaanko kauppa ' + store.name + '?')) return;
+    if (!window.confirm(t('Poistetaanko kauppa {name}?', { name: store.name }))) return;
     stores = stores.filter(function (s) { return s.id !== store.id; });
     if (activeStoreId === store.id) chooseStore('');
     renderStores();
@@ -498,7 +501,8 @@
 
   function showError(error, text) {
     var offline = !navigator.onLine || (error && error.name === 'TypeError');
-    setStatus(offline ? '📡 Ei verkkoyhteyttä. ' + text : text, true);
+    text = t(text);
+    setStatus(offline ? t('📡 Ei verkkoyhteyttä.') + ' ' + text : text, true);
   }
 
   function el(tag, className, text) {
@@ -521,7 +525,7 @@
   function formatDate(value) {
     var date = new Date(value);
     if (isNaN(date)) return '';
-    return date.toLocaleString('fi-FI', {
+    return date.toLocaleString(I18N.locale, {
       weekday: 'short', day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit',
     });
   }
@@ -565,11 +569,11 @@
     label.appendChild(box);
     label.appendChild(el('span', 'emoji', emojiFor(item.name, item.category)));
     label.appendChild(el('span', 'name', item.name));
-    if (item.done && quantity > 1) label.appendChild(el('span', 'meta', quantity + ' kpl'));
+    if (item.done && quantity > 1) label.appendChild(el('span', 'meta', t('{n} kpl', { n: quantity })));
     li.appendChild(label);
 
     if (item.done) {
-      var removeDone = button('icon remove', '×', 'Poista ' + item.name, function () { removeItem(item.id); });
+      var removeDone = button('icon remove', '×', t('Poista {name}', { name: item.name }), function () { removeItem(item.id); });
       removeDone.disabled = isTemp;
       li.appendChild(removeDone);
       return li;
@@ -577,11 +581,11 @@
 
     var stepper = el('span', 'stepper');
     var minus = quantity > 1
-      ? button('step', '−', 'Vähennä: ' + item.name + ', nyt ' + quantity + ' kpl', function () { setQuantity(item.id, quantity - 1); })
-      : button('step remove', '🗑', 'Poista ' + item.name, function () { removeItem(item.id); });
+      ? button('step', '−', t('Vähennä: {name}, nyt {n} kpl', { name: item.name, n: quantity }), function () { setQuantity(item.id, quantity - 1); })
+      : button('step remove', '🗑', t('Poista {name}', { name: item.name }), function () { removeItem(item.id); });
     var count = el('span', 'qty', String(quantity));
-    count.setAttribute('aria-label', quantity + ' kpl');
-    var plus = button('step', '+', 'Lisää: ' + item.name + ', nyt ' + quantity + ' kpl', function () { setQuantity(item.id, quantity + 1); });
+    count.setAttribute('aria-label', t('{n} kpl', { n: quantity }));
+    var plus = button('step', '+', t('Lisää: {name}, nyt {n} kpl', { name: item.name, n: quantity }), function () { setQuantity(item.id, quantity + 1); });
     minus.disabled = plus.disabled = isTemp;
     stepper.appendChild(minus);
     stepper.appendChild(count);
@@ -589,8 +593,8 @@
     li.appendChild(stepper);
 
     var dept = CATALOG.department(item.category);
-    var move = button('icon', '⋮', 'Vaihda osasto: ' + item.name + ' (nyt ' + dept.name + ')', function () { openDeptDialog(item); });
-    move.title = 'Vaihda osasto';
+    var move = button('icon', '⋮', t('Vaihda osasto: {name} (nyt {dept})', { name: item.name, dept: dept.name }), function () { openDeptDialog(item); });
+    move.title = t('Vaihda osasto');
     move.disabled = isTemp;
     li.appendChild(move);
     return li;
@@ -641,7 +645,7 @@
     els.storeHint.hidden = stores.length > 0;
     if (activeStoreId && !activeStore()) activeStoreId = '';
     els.storeSelect.textContent = '';
-    var none = el('option', null, 'Oletusjärjestys');
+    var none = el('option', null, t('Oletusjärjestys'));
     none.value = '';
     els.storeSelect.appendChild(none);
     stores.forEach(function (store) {
@@ -677,12 +681,12 @@
       var listed = onList[nameKey(product.name)];
       var chip = button('chip' + (index >= FREQUENT_COUNT ? ' more' : '') + (listed ? ' on-list' : ''), null,
         listed
-          ? 'Lisää yksi ' + product.name + ' (listalla ' + listed + ' kpl)'
-          : 'Lisää ' + product.name + ' listalle (ostettu ' + product.times_bought + ' kertaa)',
+          ? t('Lisää yksi {name} (listalla {n} kpl)', { name: product.name, n: listed })
+          : t('Lisää {name} listalle (ostettu {n} kertaa)', { name: product.name, n: product.times_bought }),
         function () { addItem(product.name, product.category); });
       chip.appendChild(el('span', 'emoji', emojiFor(product.name, product.category)));
       chip.appendChild(el('span', 'chip-name', product.name));
-      if (listed) chip.appendChild(el('span', 'chip-count', listed + ' kpl'));
+      if (listed) chip.appendChild(el('span', 'chip-count', t('{n} kpl', { n: listed })));
       else chip.appendChild(el('span', 'chip-meta', product.times_bought + '×'));
       chip.appendChild(el('span', 'chip-add', '+'));
       els.frequentChips.appendChild(chip);
@@ -723,21 +727,21 @@
 
   function tripRenameForm(trip) {
     var form = el('form', 'add trip-rename');
-    var label = el('label', 'visually-hidden', 'Kauppareissun nimi');
+    var label = el('label', 'visually-hidden', t('Kauppareissun nimi'));
     var input = el('input');
     input.id = 'trip-name-' + trip.id;
     label.htmlFor = input.id;
     input.type = 'text';
     input.maxLength = 80;
-    input.placeholder = 'esim. Juhannusostokset';
+    input.placeholder = t('esim. Juhannusostokset');
     input.value = trip.name || '';
     input.autocomplete = 'off';
     form.appendChild(label);
     form.appendChild(input);
-    var save = el('button', 'primary', 'Tallenna');
+    var save = el('button', 'primary', t('Tallenna'));
     save.type = 'submit';
     form.appendChild(save);
-    form.appendChild(button('ghost', 'Peruuta', null, function () { renamingTrip = null; renderHistory(true); }));
+    form.appendChild(button('ghost', t('Peruuta'), null, function () { renamingTrip = null; renderHistory(true); }));
     input.addEventListener('keydown', function (event) {
       if (event.key === 'Escape') { renamingTrip = null; renderHistory(true); }
     });
@@ -766,7 +770,7 @@
       } else {
         summary.appendChild(el('span', 'trip-date', '🧾 ' + formatDate(trip.finished_at)));
       }
-      summary.appendChild(el('span', 'count', ' · ' + tripItems.length + (tripItems.length === 1 ? ' tuote' : ' tuotetta')));
+      summary.appendChild(el('span', 'count', ' · ' + I18N.count(tripItems.length, '1 tuote', '{n} tuotetta')));
       var preview = el('span', 'trip-preview', tripItems.slice(0, 12).map(function (it) { return emojiFor(it.name, it.category); }).join(''));
       preview.setAttribute('aria-hidden', 'true');
       summary.appendChild(preview);
@@ -787,20 +791,20 @@
       if (renamingTrip === trip.id) details.appendChild(tripRenameForm(trip));
 
       var actions = el('div', 'dialog-actions');
-      actions.appendChild(button('primary', '📝 Lisää listalle uudelleen', null, function () { readdTrip(trip); }));
-      actions.appendChild(button('ghost', '✎ Nimeä', 'Nimeä kauppareissu uudelleen', function () {
+      actions.appendChild(button('primary', t('📝 Lisää listalle uudelleen'), null, function () { readdTrip(trip); }));
+      actions.appendChild(button('ghost', t('✎ Nimeä'), t('Nimeä kauppareissu uudelleen'), function () {
         renamingTrip = trip.id;
         renderHistory(true);
         var input = document.getElementById('trip-name-' + trip.id);
         if (input) { input.focus(); input.select(); }
       }));
-      actions.appendChild(button('ghost danger', 'Poista reissu', null, function () { removeTrip(trip); }));
+      actions.appendChild(button('ghost danger', t('Poista reissu'), null, function () { removeTrip(trip); }));
       details.appendChild(actions);
       els.trips.appendChild(details);
     });
 
     var remembered = products.slice().sort(function (a, b) {
-      return (b.times_bought - a.times_bought) || a.name.localeCompare(b.name, 'fi');
+      return (b.times_bought - a.times_bought) || a.name.localeCompare(b.name, I18N.lang);
     });
     els.productsCount.textContent = remembered.length ? '(' + remembered.length + ')' : '';
     els.products.textContent = '';
@@ -809,9 +813,9 @@
       var label = el('span', 'row-label');
       label.appendChild(el('span', 'emoji', emojiFor(product.name, product.category)));
       label.appendChild(el('span', 'name', product.name));
-      label.appendChild(el('span', 'meta', product.times_bought ? product.times_bought + '× ostettu' : 'ei vielä ostettu'));
+      label.appendChild(el('span', 'meta', product.times_bought ? t('{n}× ostettu', { n: product.times_bought }) : t('ei vielä ostettu')));
       li.appendChild(label);
-      li.appendChild(button('icon remove', '×', 'Poista ' + product.name + ' muistista', function () { forgetProduct(product); }));
+      li.appendChild(button('icon remove', '×', t('Poista {name} muistista', { name: product.name }), function () { forgetProduct(product); }));
       els.products.appendChild(li);
     });
   }
@@ -831,8 +835,8 @@
       }).join(' ')));
       label.appendChild(text);
       li.appendChild(label);
-      li.appendChild(button('ghost small', 'Muokkaa', 'Muokkaa kauppaa ' + store.name, function () { openEditor(store); }));
-      li.appendChild(button('icon remove', '×', 'Poista kauppa ' + store.name, function () { removeStore(store); }));
+      li.appendChild(button('ghost small', t('Muokkaa'), t('Muokkaa kauppaa {name}', { name: store.name }), function () { openEditor(store); }));
+      li.appendChild(button('icon remove', '×', t('Poista kauppa {name}', { name: store.name }), function () { removeStore(store); }));
       els.stores.appendChild(li);
     });
     els.stores.hidden = stores.length === 0;
@@ -842,7 +846,7 @@
     editing = { id: store ? store.id : null, order: store ? deptOrder(store.dept_order, store.id) : deptOrder(null, null) };
     els.storeDeptName.value = '';
     els.storeDeptEmoji.value = '';
-    els.storeEditorTitle.textContent = store ? 'Muokkaa kauppaa' : 'Uusi kauppa';
+    els.storeEditorTitle.textContent = store ? t('Muokkaa kauppaa') : t('Uusi kauppa');
     els.storeName.value = store ? store.name : '';
     els.storeEditor.hidden = false;
     els.storeNew.hidden = true;
@@ -886,16 +890,16 @@
       label.appendChild(el('span', 'position', String(index + 1)));
       label.appendChild(el('span', 'emoji', dept.emoji));
       label.appendChild(el('span', 'name', dept.name));
-      if (dept.storeId) label.appendChild(el('span', 'badge', 'vain tässä kaupassa'));
+      if (dept.storeId) label.appendChild(el('span', 'badge', t('vain tässä kaupassa')));
       li.appendChild(label);
-      var up = button('icon up kb-only', '↑', 'Siirrä ylemmäs: ' + dept.name, function () { moveDept(index, -1, 'up'); });
+      var up = button('icon up kb-only', '↑', t('Siirrä ylemmäs: {name}', { name: dept.name }), function () { moveDept(index, -1, 'up'); });
       up.disabled = index === 0;
-      var down = button('icon down kb-only', '↓', 'Siirrä alemmas: ' + dept.name, function () { moveDept(index, 1, 'down'); });
+      var down = button('icon down kb-only', '↓', t('Siirrä alemmas: {name}', { name: dept.name }), function () { moveDept(index, 1, 'down'); });
       down.disabled = index === editing.order.length - 1;
       li.appendChild(up);
       li.appendChild(down);
       if (dept.storeId) {
-        li.appendChild(button('icon remove', '×', 'Poista osasto ' + dept.name, function () { removeDept(dept); }));
+        li.appendChild(button('icon remove', '×', t('Poista osasto {name}', { name: dept.name }), function () { removeDept(dept); }));
       }
       els.storeDepts.appendChild(li);
     });
@@ -924,7 +928,7 @@
           draft.id = id;
           stores.push({ id: id, name: storeName, dept_order: draft.order.slice() });
           chooseStore(id);
-          els.storeEditorTitle.textContent = 'Muokkaa kauppaa';
+          els.storeEditorTitle.textContent = t('Muokkaa kauppaa');
           return id;
         });
     ready.then(function (storeId) {
@@ -942,7 +946,7 @@
         }
         renderStoreList();
         renderDepts();
-        setStatus(emoji + ' ' + name + ' lisätty kauppaan. Muista tallentaa kauppa.');
+        setStatus(t('{emoji} {name} lisätty kauppaan. Muista tallentaa kauppa.', { emoji: emoji, name: name }));
       });
     }).catch(function () {}).then(function () { els.storeDeptAdd.disabled = false; });
   }
@@ -963,7 +967,7 @@
         closeEditor();
         renderStores();
         renderList();
-        setStatus('🏪 ' + name + ' tallennettu.');
+        setStatus(t('🏪 {name} tallennettu.', { name: name }));
       }, function () {});
   }
 
@@ -1151,7 +1155,7 @@
 
   function storeName(id) {
     var store = stores.filter(function (s) { return s.id === id; })[0];
-    return store ? store.name : 'Kauppa';
+    return store ? store.name : t('Kauppa');
   }
 
   function drawOwnDepts() {
@@ -1166,8 +1170,8 @@
       text.appendChild(el('span', 'meta block', '🏪 ' + storeName(dept.storeId)));
       label.appendChild(text);
       li.appendChild(label);
-      li.appendChild(button('icon', '✎', 'Muokkaa osastoa ' + dept.name, function () { openDeptEditor(dept); }));
-      li.appendChild(button('icon remove', '×', 'Poista osasto ' + dept.name, function () { removeDept(dept); }));
+      li.appendChild(button('icon', '✎', t('Muokkaa osastoa {name}', { name: dept.name }), function () { openDeptEditor(dept); }));
+      li.appendChild(button('icon remove', '×', t('Poista osasto {name}', { name: dept.name }), function () { removeDept(dept); }));
       els.ownDepts.appendChild(li);
     });
   }
@@ -1184,16 +1188,16 @@
       label.appendChild(el('span', 'name', dept.name));
       li.appendChild(label);
 
-      var up = button('icon up kb-only', '↑', 'Siirrä ylemmäs: ' + dept.name, function () { moveDefaultDept(index, -1, 'up'); });
+      var up = button('icon up kb-only', '↑', t('Siirrä ylemmäs: {name}', { name: dept.name }), function () { moveDefaultDept(index, -1, 'up'); });
       up.disabled = index === 0;
-      var down = button('icon down kb-only', '↓', 'Siirrä alemmas: ' + dept.name, function () { moveDefaultDept(index, 1, 'down'); });
+      var down = button('icon down kb-only', '↓', t('Siirrä alemmas: {name}', { name: dept.name }), function () { moveDefaultDept(index, 1, 'down'); });
       down.disabled = index === depts.length - 1;
-      var edit = button('icon', '✎', 'Muokkaa osastoa ' + dept.name, function () { openDeptEditor(dept); });
+      var edit = button('icon', '✎', t('Muokkaa osastoa {name}', { name: dept.name }), function () { openDeptEditor(dept); });
       li.appendChild(up);
       li.appendChild(down);
       li.appendChild(edit);
       if (dept.id !== 'muut') {
-        li.appendChild(button('icon remove', '×', 'Poista osasto ' + dept.name, function () { removeDept(dept); }));
+        li.appendChild(button('icon remove', '×', t('Poista osasto {name}', { name: dept.name }), function () { removeDept(dept); }));
       } else {
         li.appendChild(el('span', 'icon-spacer'));
       }
@@ -1232,7 +1236,7 @@
 
   function openDeptEditor(dept) {
     deptEditing = { id: dept ? dept.id : null };
-    els.deptEditorTitle.textContent = dept ? 'Muokkaa osastoa' : 'Uusi osasto';
+    els.deptEditorTitle.textContent = dept ? t('Muokkaa osastoa') : t('Uusi osasto');
     els.deptName.value = dept ? dept.name : '';
     els.deptEmoji.value = dept ? dept.emoji : '';
     updateEmojiPreview();
@@ -1287,7 +1291,7 @@
         writeCache('departments', deptRows);
         closeDeptEditor();
         renderAll();
-        setStatus(emoji + ' ' + name + ' tallennettu.');
+        setStatus(t('{emoji} {name} tallennettu.', { emoji: emoji, name: name }));
         if (itemToAssign) {
           setCategory(itemToAssign, id);
           showView('list');
@@ -1297,8 +1301,8 @@
 
   function removeDept(dept) {
     var count = items.filter(function (item) { return item.category === dept.id; }).length;
-    var question = 'Poistetaanko osasto ' + dept.emoji + ' ' + dept.name + '?' +
-      (count ? ' Sen ' + count + ' tuotetta siirtyvät Muut-osastoon.' : '');
+    var question = t('Poistetaanko osasto {emoji} {name}?', { emoji: dept.emoji, name: dept.name }) +
+      (count ? ' ' + t('Sen {n} tuotetta siirtyvät Muut-osastoon.', { n: count }) : '');
     if (!window.confirm(question)) return;
     var row = deptRows.filter(function (r) { return r.dept_id === dept.id; })[0];
     if (row) row.hidden = true;
@@ -1314,7 +1318,7 @@
 
   function renderEmojiPicker() {
     EMOJI_CHOICES.forEach(function (emoji) {
-      var choice = button('emoji-choice', null, 'Valitse ' + emoji, function () {
+      var choice = button('emoji-choice', null, t('Valitse {emoji}', { emoji: emoji }), function () {
         els.deptEmoji.value = emoji;
         updateEmojiPreview();
       });
@@ -1328,15 +1332,15 @@
   function openShare() {
     els.shareLink.value = shareUrl();
     els.joinInput.value = '';
-    els.shareCopy.textContent = 'Kopioi linkki';
+    els.shareCopy.textContent = t('Kopioi linkki');
     els.shareNative.hidden = typeof navigator.share !== 'function';
     if (typeof els.shareDialog.showModal === 'function') els.shareDialog.showModal();
-    else window.prompt('Listan linkki:', shareUrl());
+    else window.prompt(t('Listan linkki:'), shareUrl());
   }
 
   function copyLink() {
     var url = shareUrl();
-    function done() { els.shareCopy.textContent = 'Kopioitu ✓'; }
+    function done() { els.shareCopy.textContent = t('Kopioitu ✓'); }
     function fallback() {
       els.shareLink.focus();
       els.shareLink.select();
@@ -1347,13 +1351,13 @@
   }
 
   function nativeShare() {
-    navigator.share({ title: 'Kauppalista', text: 'Meidän yhteinen kauppalista', url: shareUrl() }).catch(function () {});
+    navigator.share({ title: t('Kauppalista'), text: t('Meidän yhteinen kauppalista'), url: shareUrl() }).catch(function () {});
   }
 
   function joinList() {
     var newCode = codeFromText(els.joinInput.value);
     if (!newCode) {
-      els.joinInput.setCustomValidity('Linkistä ei löytynyt listan koodia.');
+      els.joinInput.setCustomValidity(t('Linkistä ei löytynyt listan koodia.'));
       els.joinInput.reportValidity();
       return;
     }
@@ -1446,8 +1450,18 @@
   window.addEventListener('online', refreshAll);
   window.addEventListener('focus', refresh);
 
+  // Kielen vaihto: nappi näyttää toisen kielen.
+  var langToggle = document.getElementById('lang-toggle');
+  if (I18N.lang === 'en') {
+    langToggle.textContent = 'FI';
+    langToggle.setAttribute('lang', 'fi');
+    langToggle.setAttribute('aria-label', 'Suomeksi');
+  }
+  langToggle.title = langToggle.getAttribute('aria-label');
+  langToggle.addEventListener('click', function () { I18N.setLang(I18N.lang === 'en' ? 'fi' : 'en'); });
+
   if (!CONFIG || !CONFIG.url || !CONFIG.key) {
-    setStatus('Tietokannan asetukset puuttuvat (config.js).', true);
+    setStatus(t('Tietokannan asetukset puuttuvat (config.js).'), true);
     return;
   }
 

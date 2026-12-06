@@ -762,3 +762,16 @@ dialog::backdrop { background: rgb(0 0 0 / 0.45); }
 
 /* Kauppareissun nimeäminen */
 .trip-rename { margin: 0.75rem 0 0; }
+
+/* Yläpalkin napit ja kielen vaihto */
+.top-actions { display: flex; align-items: center; gap: 0.5rem; }
+.lang-toggle { min-width: 2.75rem; font-weight: 700; }
+.top h1 { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.top-actions { flex: none; }
+.top-actions button { white-space: nowrap; }
+
+@media (max-width: 420px) {
+  .top h1 { font-size: 1.15rem; }
+  .top-actions { gap: 0.35rem; }
+  .top-actions .ghost { padding: 0.4rem 0.65rem; }
+}

@@ -1,7 +1,7 @@
 // Service worker: sovelluksen tiedostot toimivat myös heikolla yhteydellä.
 // Haetaan ensin verkosta (jotta päivitykset näkyvät heti) ja käytetään
 // välimuistia, jos verkko ei vastaa. Tietokantakutsuja ei tallenneta.
-var CACHE = 'kauppalista-v5';
+var CACHE = 'kauppalista-v6';
 var FILES = [
   './',
   'index.html',
@@ -9,6 +9,7 @@ var FILES = [
   'catalog.js',
   'app.js',
   'config.js',
+  'i18n.js',
   'manifest.webmanifest',
   'icons/icon-192.png',
   'icons/icon-512.png',

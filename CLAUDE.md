@@ -1,6 +1,6 @@
 # Kauppalista
 
-A shopping list app for the user and their family. It must work on a computer, iPhone and Android (a PWA: plain HTML, CSS and JavaScript, no build step). The UI is in Finnish.
+A shopping list app for the user and their family. It must work on a computer, iPhone and Android (a PWA: plain HTML, CSS and JavaScript, no build step). The UI is in Finnish, with an English version: `i18n.js` uses the Finnish text as the key and holds the English translations, so every new UI string goes through `t()` and gets an English entry.
 
 ## Database: already connected, do not ask about it
 
