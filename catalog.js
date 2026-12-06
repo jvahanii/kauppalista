@@ -1,0 +1,200 @@
+// Kaupan osastot ja tuotesanasto: tuotteen nimestä arvataan osasto ja emoji.
+(function () {
+  'use strict';
+
+  // Oletusjärjestys: tavallinen kulkujärjestys suomalaisessa ruokakaupassa.
+  var DEPARTMENTS = [
+    { id: 'hevi', name: 'Hedelmät ja vihannekset', emoji: '🥦' },
+    { id: 'leipa', name: 'Leivät ja leivonnaiset', emoji: '🍞' },
+    { id: 'liha', name: 'Liha ja kala', emoji: '🥩' },
+    { id: 'maito', name: 'Maito, juusto ja munat', emoji: '🧀' },
+    { id: 'pakaste', name: 'Pakasteet', emoji: '🧊' },
+    { id: 'kuiva', name: 'Kuivatuotteet ja säilykkeet', emoji: '🥫' },
+    { id: 'herkku', name: 'Makeiset ja naposteltavat', emoji: '🍫' },
+    { id: 'juoma', name: 'Juomat', emoji: '🥤' },
+    { id: 'koti', name: 'Koti ja siivous', emoji: '🧽' },
+    { id: 'hygienia', name: 'Hygienia ja terveys', emoji: '🧴' },
+    { id: 'lemmikki', name: 'Lemmikit', emoji: '🐾' },
+    { id: 'muut', name: 'Muut', emoji: '🛒' },
+  ];
+
+  // Sanat ovat sanan alkuja tai osia ("omen" osuu sanoihin omena, omenoita, omenamehu).
+  // "=" alussa tarkoittaa, että koko sanan pitää olla täsmälleen tämä.
+  var WORDS = [];
+  function add(dept, emoji, stems) {
+    stems.split(' ').forEach(function (stem) {
+      var exact = stem.charAt(0) === '=';
+      WORDS.push({ stem: exact ? stem.slice(1) : stem, exact: exact, dept: dept, emoji: emoji });
+    });
+  }
+
+  add('hevi', '🍎', 'omen hedelm');
+  add('hevi', '🍌', 'banaan');
+  add('hevi', '🍊', 'appelsiin mandariin klementiin');
+  add('hevi', '🍋', 'sitruun lime');
+  add('hevi', '🍐', 'pääryn');
+  add('hevi', '🍇', 'rypäle rypälei viinirypäl');
+  add('hevi', '🍓', 'mansik vadelm');
+  add('hevi', '🫐', 'mustik marja marjo puolukk');
+  add('hevi', '🥝', 'kiivi');
+  add('hevi', '🍍', 'ananas');
+  add('hevi', '🍈', 'melon');
+  add('hevi', '🍉', 'vesimelon');
+  add('hevi', '🍑', 'persik nektariin');
+  add('hevi', '🍒', 'kirsik');
+  add('hevi', '🥭', 'mango');
+  add('hevi', '🥥', 'kookos');
+  add('hevi', '🥑', 'avokad');
+  add('hevi', '🍅', 'tomaat');
+  add('hevi', '🥒', 'kurkku kurkk kesäkurpits');
+  add('hevi', '🫑', 'paprik');
+  add('hevi', '🥬', 'salaat rucola pinaat kaali purjo seller');
+  add('hevi', '🥦', 'parsakaal vihann');
+  add('hevi', '🥕', 'porkkan lanttu nauri punajuur');
+  add('hevi', '🥔', 'peruna peruno');
+  add('hevi', '🍠', 'bataat');
+  add('hevi', '🧅', 'sipul');
+  add('hevi', '🧄', 'valkosipul');
+  add('hevi', '🍄', 'sien herkkusien');
+  add('hevi', '🌶️', 'chili jalapen');
+  add('hevi', '🌿', 'persilj tilli basilik korianter yrtti yrtit inkivää ruohosipul');
+  add('hevi', '🌽', 'maissintähk');
+  add('hevi', '🍆', 'munakois');
+
+  add('leipa', '🍞', 'leip leiv ruisleip paahtoleip näkkileip');
+  add('leipa', '🥖', 'patong sämpyl');
+  add('leipa', '🥐', 'croissant =pulla =pullat =pullia korvapuust');
+  add('leipa', '🫓', 'tortill =pita rieska');
+  add('leipa', '🥯', 'bagel');
+  add('leipa', '🍔', 'hampurilaissämpyl');
+  add('leipa', '🧁', 'muffin');
+  add('leipa', '🍩', 'donitsi munkki munkke');
+  add('leipa', '🍰', 'kakku kakkuj leivos');
+  add('leipa', '🥧', 'piirak piiras');
+
+  add('liha', '🥩', 'liha jauheliha pihvi naut häränlih lammas =paisti fileepihv');
+  add('liha', '🍖', 'possu sianlih porsa kassler kinkk kinku leikkele salami meetvurst');
+  add('liha', '🍗', '=kana kanaa kanafil kanan kanoja broiler kalkkun');
+  add('liha', '🥓', 'pekon');
+  add('liha', '🌭', 'makkar nakki nakke =nakit grillimakkar');
+  add('liha', '🥙', 'kebab');
+  add('liha', '🐟', 'kala lohi =lohta lohifile turska seiti siika muikku muiku silak ahven kirjoloh');
+  add('liha', '🦐', 'katkarap rapu ravu');
+
+  add('maito', '🥛', 'maito maidot piimä kefiir kaurajuom soijajuom mantelijuom');
+  add('maito', '🥛', 'kerma smetana creme fraiche ranskankerm');
+  add('maito', '🥣', 'jogurt viili rahka skyr');
+  add('maito', '🍮', 'vanuk');
+  add('maito', '🧈', '=voi =voita levite margariin oivariin');
+  add('maito', '🧀', 'juusto mozzarell =feta fetaa parmesa halloum emmental cheddar');
+  add('maito', '🥚', 'kananmun =muna =munat =munia =munaa');
+
+  add('pakaste', '🧊', 'pakaste pakast');
+  add('pakaste', '🍦', 'jäätelö jäätel =jäätis');
+  add('pakaste', '🍧', 'mehujää');
+  add('pakaste', '🍕', 'pizza');
+  add('pakaste', '🍟', 'ranskalai');
+  add('pakaste', '🐟', 'kalapuik');
+
+  add('kuiva', '🍝', 'pasta spaget makaron lasagne');
+  add('kuiva', '🍜', 'nuudel');
+  add('kuiva', '🍚', 'riisi =riisiä');
+  add('kuiva', '🌾', 'jauho leivinjauh hiiva');
+  add('kuiva', '🍬', 'sokeri');
+  add('kuiva', '🧂', 'suola =suolaa pippur maust kanel vanilj');
+  add('kuiva', '🥣', 'hiutal mysli granola muro puuro =kaura');
+  add('kuiva', '☕', 'kahvi');
+  add('kuiva', '🍵', '=tee =teetä teepus');
+  add('kuiva', '🫖', 'kaakao');
+  add('kuiva', '🥫', 'säilyk murska =pavut papu pavu linssi kikhern tonnikal =maissi =maissia');
+  add('kuiva', '🫒', 'öljy oliiv');
+  add('kuiva', '🥫', 'ketsup sinap majonee kastike =soija soijakastik liemikuut liemi etikka');
+  add('kuiva', '🍯', 'hunaj hillo');
+  add('kuiva', '🥜', 'maapähkinävoi');
+  add('kuiva', '🌰', 'siemen rusin');
+  add('kuiva', '🍞', 'korppu');
+
+  add('herkku', '🍫', 'suklaa');
+  add('herkku', '🍬', 'karkki karkke makeis pastill tikkari marmelad lakrits salmiak purukum herkku');
+  add('herkku', '🍪', 'keksi keksej pikkuleip');
+  add('herkku', '🥜', 'pähkin manteli =cashew');
+  add('herkku', '🍿', 'popcorn');
+  add('herkku', '🥔', 'sipsi =sipsit sipsej perunalastu');
+  add('herkku', '🌮', 'nacho');
+
+  add('juoma', '🧃', 'mehu =mehua tuoremehu');
+  add('juoma', '🥤', 'limu limsa =kola coca pepsi energiajuom juoma =juomat smoothie');
+  add('juoma', '💧', 'vesi =vettä kivennäisvesi =vichy');
+  add('juoma', '🍺', 'olut =oluet =olutta kalja kotikalja lonkero siideri');
+  add('juoma', '🍷', 'viini =viinit');
+  add('juoma', '🍾', 'kuohuviin');
+
+  add('koti', '🧻', 'paperi wc-paper vessapaper talouspaper servieti lautasliin');
+  add('koti', '🧽', 'pesuaine tiskiaine astianpesu pyykinpesu pesujauh huuhteluain tiskiharj tiskisien siivous puhdistus');
+  add('koti', '🗑️', 'roskapus jätepus');
+  add('koti', '🛍️', 'pussi =pussit pakastepus');
+  add('koti', '📦', 'folio leivinpaper kelmu tuorekelm');
+  add('koti', '🕯️', 'kynttil');
+  add('koti', '🔋', 'paristo');
+  add('koti', '💡', 'lamppu polttim');
+
+  add('hygienia', '🧴', 'shampoo hoitoain voide rasva suihkugeel deodor =deo aurinkorasv huulirasv kosteusvoid');
+  add('hygienia', '🧼', 'saippu');
+  add('hygienia', '🦷', 'hammastahn hammasharj hammaslank');
+  add('hygienia', '🪒', 'partahöyl partavaah');
+  add('hygienia', '🩹', 'laastar');
+  add('hygienia', '💊', 'lääke särkylääk burana panadol vitamiin');
+  add('hygienia', '👶', 'vaippa vaipat vaippoj kosteuspyyhk');
+  add('hygienia', '🤧', 'nenäliin');
+  add('hygienia', '🌸', 'tampon =side =siteet kuukautis');
+
+  add('lemmikki', '🐱', 'kissanruok kissanhiekk =kissa');
+  add('lemmikki', '🐶', 'koiranruok =koira =koiran');
+  add('lemmikki', '🐾', 'lemmik');
+
+  function normalize(text) {
+    return String(text || '').toLowerCase().replace(/[^a-zåäöéü0-9-]+/g, ' ').trim();
+  }
+
+  // Paras osuma: pidempi sana voittaa, ja sanan loppuosa painaa enemmän,
+  // koska suomen yhdyssanassa viimeinen osa kertoo mikä tuote on (kahvimaito = maito).
+  function guess(name) {
+    var words = normalize(name).split(' ').filter(Boolean);
+    var best = null;
+    var bestScore = 0;
+    for (var i = 0; i < WORDS.length; i++) {
+      var entry = WORDS[i];
+      for (var j = 0; j < words.length; j++) {
+        var word = words[j];
+        var score = 0;
+        if (entry.exact) {
+          if (word === entry.stem) score = entry.stem.length + 60;
+        } else {
+          var at = word.lastIndexOf(entry.stem);
+          if (at >= 0) {
+            score = entry.stem.length + (at + entry.stem.length >= word.length - 3 ? 50 : 0);
+          }
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          best = entry;
+        }
+      }
+    }
+    // "Pakastemustikat" kuuluu pakasteisiin, mutta emoji tulee mustikasta.
+    var frozen = words.some(function (word) { return word.indexOf('pakaste') === 0 || word.indexOf('pakast') === 0; });
+    if (frozen && best && best.dept !== 'koti' && best.dept !== 'pakaste') {
+      return { dept: 'pakaste', emoji: best.emoji };
+    }
+    return best;
+  }
+
+  var byId = {};
+  DEPARTMENTS.forEach(function (dept) { byId[dept.id] = dept; });
+
+  window.KAUPPALISTA_CATALOG = {
+    departments: DEPARTMENTS,
+    department: function (id) { return byId[id] || byId.muut; },
+    guess: guess,
+  };
+})();

@@ -17,38 +17,104 @@
 </head>
 <body>
   <header class="top">
-    <h1>Kauppalista</h1>
-    <button type="button" id="share-open" class="ghost" aria-haspopup="dialog">Jaa lista</button>
+    <div class="top-row">
+      <h1>🛒 Kauppalista</h1>
+      <button type="button" id="share-open" class="ghost" aria-haspopup="dialog">Jaa lista</button>
+    </div>
+    <nav class="tabs" aria-label="Näkymät">
+      <button type="button" class="tab" data-view="list" aria-current="page">📝 Lista</button>
+      <button type="button" class="tab" data-view="history">🧾 Historia</button>
+      <button type="button" class="tab" data-view="stores">🏪 Kaupat</button>
+    </nav>
   </header>
 
   <main>
-    <form id="add-form" class="add" autocomplete="off">
-      <label for="new-item" class="visually-hidden">Uusi tuote</label>
-      <input id="new-item" name="name" type="text" maxlength="200" placeholder="Lisää tuote, esim. maito" enterkeyhint="done" required>
-      <button type="submit" class="primary">Lisää</button>
-    </form>
-
     <p id="status" class="status" role="status" aria-live="polite"></p>
 
-    <section aria-labelledby="todo-heading">
-      <h2 id="todo-heading" class="section-title">Ostettavat <span id="todo-count" class="count"></span></h2>
-      <ul id="todo-list" class="items"></ul>
-      <p id="empty" class="empty" hidden>Lista on tyhjä. Lisää ensimmäinen tuote yllä.</p>
+    <!-- Lista -->
+    <section id="view-list" class="view">
+      <form id="add-form" class="add" autocomplete="off">
+        <label for="new-item" class="visually-hidden">Uusi tuote</label>
+        <input id="new-item" name="name" type="text" maxlength="200" list="product-names" placeholder="Lisää tuote, esim. maito" enterkeyhint="done" required>
+        <datalist id="product-names"></datalist>
+        <button type="submit" class="primary">Lisää</button>
+      </form>
+
+      <div id="store-bar" class="store-bar">
+        <label for="store-select">🏪 Kauppa</label>
+        <select id="store-select"></select>
+      </div>
+      <button type="button" id="store-hint" class="link" hidden>🏪 Järjestä osastot oman kauppasi mukaan</button>
+
+      <div id="frequent" class="frequent" hidden>
+        <h2 class="section-title">Usein ostetut</h2>
+        <div id="frequent-chips" class="chips"></div>
+      </div>
+
+      <h2 class="section-title">Ostettavat <span id="todo-count" class="count"></span></h2>
+      <div id="todo-groups"></div>
+      <p id="empty" class="empty" hidden>Lista on tyhjä. Lisää tuote yllä tai napauta usein ostettua.</p>
+
+      <section id="done-section" aria-labelledby="done-heading" hidden>
+        <div class="section-row">
+          <h2 id="done-heading" class="section-title">Korissa <span id="done-count" class="count"></span></h2>
+        </div>
+        <ul id="done-list" class="items done"></ul>
+        <button type="button" id="clear-done" class="primary wide">✅ Kauppareissu valmis</button>
+        <p class="hint">Ostetut tallentuvat historiaan, ja sovellus muistaa ne ensi kerralla.</p>
+      </section>
     </section>
 
-    <section id="done-section" aria-labelledby="done-heading" hidden>
-      <div class="section-row">
-        <h2 id="done-heading" class="section-title">Ostetut <span id="done-count" class="count"></span></h2>
-        <button type="button" id="clear-done" class="ghost danger">Poista ostetut</button>
-      </div>
-      <ul id="done-list" class="items done"></ul>
+    <!-- Historia -->
+    <section id="view-history" class="view" hidden>
+      <h2 class="section-title">Kauppareissut</h2>
+      <div id="trips"></div>
+      <p id="trips-empty" class="empty" hidden>Ei vielä kauppareissuja. Kun merkitset tuotteet ostetuiksi ja painat "Kauppareissu valmis", reissu tallentuu tänne.</p>
+
+      <details id="products-box" class="box">
+        <summary>Muistetut tuotteet <span id="products-count" class="count"></span></summary>
+        <p class="hint">Sovellus ehdottaa näitä kirjoittaessasi ja muistaa niiden osastot. Poista tuote, jos et halua sitä ehdotuksiin.</p>
+        <ul id="products" class="items compact"></ul>
+      </details>
+    </section>
+
+    <!-- Kaupat -->
+    <section id="view-stores" class="view" hidden>
+      <p class="hint">Osastot ovat eri kaupoissa eri järjestyksessä. Tallenna kaupoille oma osastojärjestys, niin lista näkyy siinä järjestyksessä kuin kuljet kaupassa.</p>
+      <ul id="stores" class="items"></ul>
+      <button type="button" id="store-new" class="primary wide">➕ Uusi kauppa</button>
+
+      <form id="store-editor" class="box editor" hidden>
+        <h2 id="store-editor-title">Uusi kauppa</h2>
+        <label for="store-name">Kaupan nimi</label>
+        <input id="store-name" type="text" maxlength="80" placeholder="esim. Prisma Kaleva" required>
+        <p class="hint">Järjestä osastot nuolilla siihen järjestykseen, jossa kuljet kaupassa.</p>
+        <ol id="store-depts" class="items order"></ol>
+        <div class="dialog-actions end">
+          <button type="button" id="store-cancel" class="ghost">Peruuta</button>
+          <button type="submit" class="primary">Tallenna</button>
+        </div>
+      </form>
     </section>
   </main>
 
+  <!-- Osaston vaihto -->
+  <dialog id="dept-dialog" aria-labelledby="dept-title">
+    <form method="dialog" class="dialog-body">
+      <h2 id="dept-title">Vaihda osasto</h2>
+      <p>Valitse osasto. Sovellus muistaa valinnan ensi kerralla.</p>
+      <div id="dept-options" class="dept-grid"></div>
+      <div class="dialog-actions end">
+        <button value="" class="ghost">Peruuta</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Jakaminen -->
   <dialog id="share-dialog" aria-labelledby="share-title">
     <form method="dialog" class="dialog-body">
       <h2 id="share-title">Jaa lista perheelle</h2>
-      <p>Kaikki, joilla on tämä linkki, näkevät ja muokkaavat samaa listaa. Jaa se vain perheelle.</p>
+      <p>Kaikki, joilla on tämä linkki, näkevät ja muokkaavat samaa listaa, historiaa ja kauppoja. Jaa se vain perheelle.</p>
       <label for="share-link">Listan linkki</label>
       <input id="share-link" type="text" readonly>
       <div class="dialog-actions">
@@ -70,6 +136,7 @@
   </dialog>
 
   <script src="config.js"></script>
+  <script src="catalog.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
