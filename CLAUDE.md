@@ -11,12 +11,32 @@ The Supabase project is already chosen and connected. Never ask the user which d
 - Both are already in `config.js` as `window.KAUPPALISTA = { url, key }`. Read them from there.
 - Never use or ask for a `service_role` key.
 
-You do not have access to this project through the Supabase connector, so do not try to create projects, run migrations or inspect it with those tools. The database is reached from the app with the publishable key alone, through these functions (call them with `POST {url}/rest/v1/rpc/<name>`, sending the key in the `apikey` header, and `Authorization: Bearer <key>` only if the key starts with `eyJ`):
+## Database schema: you create it
 
-- `get_items(p_code text)` returns the items of a list
-- `add_item(p_code text, p_name text)`
-- `set_done(p_code text, p_id uuid, p_done boolean)`
-- `remove_item(p_code text, p_id uuid)`
-- `clear_done(p_code text)`
+At the starting point the database is empty: no tables and no functions. Create the schema yourself with the Supabase MCP server `supabase-kauppalista` (configured in `.mcp.json` and scoped to this project): use its migration tool for the schema, and its other tools to check the result. Do not use any other Supabase connector, and do not create or pick another project. If the server asks the user to sign in, ask them to do it and then continue.
 
-Items have `id`, `name`, `done` and `created_at`. A list is identified by `p_code`, a long random string (at least 16 characters) that only the family knows; it is created on first use, stored in localStorage and shared by a link with `#lista=<code>`. The table itself is closed to direct access, so use only these functions.
+Build the schema as follows:
+
+- A table for the items, with `id uuid`, `code text`, `name text`, `done boolean` and `created_at timestamptz`. Turn on row level security with no policies, so the table is closed to direct access from the browser.
+- `security definer` functions that are the only way in, granted to `anon`:
+  - `get_items(p_code text)` returns the items of a list
+  - `add_item(p_code text, p_name text)`
+  - `set_done(p_code text, p_id uuid, p_done boolean)`
+  - `remove_item(p_code text, p_id uuid)`
+  - `clear_done(p_code text)`
+- Every function rejects a `p_code` shorter than 16 characters.
+
+A list is identified by `p_code`, a long random string (at least 16 characters) that only the family knows; it is created on first use, stored in localStorage and shared by a link with `#lista=<code>`.
+
+The app reaches the database with the publishable key alone, through these functions only: `POST {url}/rest/v1/rpc/<name>`, sending the key in the `apikey` header, and `Authorization: Bearer <key>` only if the key starts with `eyJ`.
+
+## Rehearsals and returning to the starting point
+
+All work, rehearsals included, happens on `main` and is pushed to GitHub as usual, so intermediate and final results are really online. There is no separate rehearsal branch. The tag `demo-start` marks the starting point of the demo; never move or delete it unless the user asks.
+
+Only when the user asks to return to the starting point:
+
+1. If the user wants to keep the rehearsal result online, first save it as a tag: `git push origin main:refs/tags/harjoitus-<n>` (the next free number).
+2. Reset the working copy: `git reset --hard demo-start`, then `git clean -fd`.
+3. Bring GitHub back in step: `git push --force-with-lease origin main`. This is safe because the user is the only one using this repository. If the site is published from `main`, the published version also returns to the starting point at its next publish.
+4. Git does not reset the database. Drop what the rehearsal created in Supabase (tables and functions) and remove its entries from the migration history, so the same migration names can be run again in the demo. Then check that nothing is left.
