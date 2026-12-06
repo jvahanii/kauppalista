@@ -193,14 +193,17 @@
 
   // Käytössä olevat osastot: oletusosastot, joihin on yhdistetty listan omat muutokset
   // (uudet osastot, nimet, emojit, järjestys ja poistetut). Muut-osasto on aina olemassa.
+  // Osasto voi kuulua vain yhteen kauppaan (storeId); se näkyy vain, kun kauppa on valittu.
   var defaultsById = {};
   DEPARTMENTS.forEach(function (dept, index) { defaultsById[dept.id] = { dept: dept, index: index }; });
-  var current = DEPARTMENTS.slice();
+  var all = DEPARTMENTS.map(function (dept) {
+    return { id: dept.id, name: dept.name, emoji: dept.emoji, custom: false, storeId: null };
+  });
   var byId = {};
 
   function index() {
     byId = {};
-    current.forEach(function (dept) { byId[dept.id] = dept; });
+    all.forEach(function (dept) { byId[dept.id] = dept; });
   }
 
   function setOverrides(rows) {
@@ -210,25 +213,33 @@
     DEPARTMENTS.forEach(function (dept, i) {
       var row = custom[dept.id] || {};
       if (row.hidden && dept.id !== 'muut') return;
-      list.push({ id: dept.id, name: row.name || dept.name, emoji: row.emoji || dept.emoji, custom: false, sortKey: row.sort != null ? row.sort : 10000 + i });
+      list.push({ id: dept.id, name: row.name || dept.name, emoji: row.emoji || dept.emoji, custom: false, storeId: null,
+        sortKey: row.sort != null ? row.sort : 10000 + i });
     });
     (rows || []).forEach(function (row, i) {
       if (defaultsById[row.dept_id] || row.hidden || !row.name) return;
-      list.push({ id: row.dept_id, name: row.name, emoji: row.emoji || '🛒', custom: true, sortKey: row.sort != null ? row.sort : 20000 + i });
+      list.push({ id: row.dept_id, name: row.name, emoji: row.emoji || '🛒', custom: true, storeId: row.store_id || null,
+        sortKey: row.sort != null ? row.sort : 20000 + i });
     });
     list.sort(function (a, b) { return a.sortKey - b.sortKey; });
-    current = list;
+    all = list;
     index();
   }
 
   index();
 
   window.KAUPPALISTA_CATALOG = {
-    get departments() { return current; },
+    // Kaikkien kauppojen yhteiset osastot oletusjärjestyksessä.
+    get departments() { return all.filter(function (d) { return !d.storeId; }); },
+    // Kauppojen omat osastot.
+    get storeDepartments() { return all.filter(function (d) { return d.storeId; }); },
+    // Valitussa kaupassa näkyvät osastot: yhteiset ja kaupan omat.
+    forStore: function (storeId) {
+      return all.filter(function (d) { return !d.storeId || (storeId && d.storeId === storeId); });
+    },
     department: function (id) { return byId[id] || byId.muut; },
     has: function (id) { return !!byId[id]; },
     isDefault: function (id) { return !!defaultsById[id]; },
-    defaultOf: function (id) { return defaultsById[id] ? defaultsById[id].dept : null; },
     setOverrides: setOverrides,
     guess: guess,
   };

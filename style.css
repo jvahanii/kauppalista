@@ -109,6 +109,20 @@ button, input, select { font: inherit; color: inherit; }
   font-weight: 600;
 }
 
+.tab .tab-icon { margin-right: 0.3rem; }
+
+@media (max-width: 520px) {
+  .tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.1rem;
+    padding: 0.3rem 0.1rem;
+    font-size: 0.8rem;
+  }
+  .tab .tab-icon { margin: 0; font-size: 1.15rem; }
+}
+
 .tab[aria-current="page"] {
   opacity: 1;
   border-bottom-color: currentColor;
@@ -353,6 +367,9 @@ button:disabled { opacity: 0.45; cursor: default; }
 
 button.chip:hover, button.chip:focus-visible { border-color: var(--accent); background: var(--accent-soft); }
 
+.chip.on-list { border-color: var(--accent); background: var(--accent-soft); }
+.chip-count { color: var(--accent); font-weight: 700; font-size: 0.85rem; }
+
 .chip.static { min-height: 34px; background: var(--surface-2); border-color: transparent; }
 
 /* ---------- Tuotelistat ---------- */
@@ -438,6 +455,42 @@ button.chip:hover, button.chip:focus-visible { border-color: var(--accent); back
   border-radius: var(--radius);
 }
 
+/* ---------- Kappalemäärä ---------- */
+
+.stepper {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  margin-right: 0.15rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+
+.step {
+  width: 38px;
+  min-height: 38px;
+  padding: 0;
+  border-radius: 999px;
+  background: transparent;
+  font-size: 1.3rem;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--text);
+}
+
+.step.remove { font-size: 1rem; }
+.step:hover, .step:focus-visible { background: var(--accent-soft); }
+
+.qty {
+  min-width: 1.6rem;
+  text-align: center;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.items .icon { width: 40px; }
+
 /* ---------- Historia ---------- */
 
 .box {
@@ -516,6 +569,21 @@ button.chip:hover, button.chip:focus-visible { border-color: var(--accent); back
 
 /* ---------- Raahaus ---------- */
 
+.items.order { overflow: visible; }
+
+.order li {
+  position: relative;
+  background: var(--surface);
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none; /* ei iOS:n valikkoa pitkällä painalluksella */
+}
+
+.order li:first-child { border-top-left-radius: var(--radius); border-top-right-radius: var(--radius); }
+.order li:last-child { border-bottom-left-radius: var(--radius); border-bottom-right-radius: var(--radius); }
+.order li button { cursor: pointer; }
+
 .drag-handle {
   flex: none;
   align-self: stretch;
@@ -525,16 +593,24 @@ button.chip:hover, button.chip:focus-visible { border-color: var(--accent); back
   width: 36px;
   color: var(--muted);
   font-size: 1.3rem;
-  cursor: grab;
-  touch-action: none; /* kosketusnäytöllä kahvasta vetäminen ei vieritä sivua */
-  user-select: none;
-  -webkit-user-select: none;
+  touch-action: none; /* kahvasta vetäminen ei vieritä sivua */
 }
 
 .order li .row-label { padding-left: 0; }
 
-.sorting { user-select: none; -webkit-user-select: none; cursor: grabbing; }
-.sorting .drag-handle { cursor: grabbing; }
+/* Pitkä painallus alkaa: rivi painuu hieman. */
+.order li.pressing { transform: scale(0.985); transition: transform 260ms ease; background: var(--surface-2); }
+
+.sorting, .sorting li { cursor: grabbing; }
+.sorting li:not(.dragging) { transition: transform 160ms ease; }
+
+.order li.dragging {
+  z-index: 3;
+  background: var(--surface);
+  border-radius: var(--radius);
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.22), 0 0 0 2px var(--accent);
+  transition: none;
+}
 
 /* Kapealla näytöllä järjestetään raahaamalla; nuolinapit tulevat näkyviin näppäimistöllä. */
 @media (max-width: 759px) {
@@ -549,13 +625,21 @@ button.chip:hover, button.chip:focus-visible { border-color: var(--accent); back
   .order .position { display: none; }
 }
 
-.order li.dragging {
-  position: relative;
-  z-index: 1;
+.badge {
+  flex: none;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
   background: var(--accent-soft);
-  box-shadow: 0 4px 14px rgb(0 0 0 / 0.18);
-  border-radius: 8px;
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
 }
+
+/* Kaupan oma osasto */
+.own-dept-add { margin-top: 0.5rem; }
+.own-dept-add .group-title { margin-top: 0.25rem; }
+.emoji-input { flex: none !important; width: 64px !important; text-align: center; }
 
 /* ---------- Osaston muokkaus ---------- */
 
@@ -675,3 +759,6 @@ dialog::backdrop { background: rgb(0 0 0 / 0.45); }
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+/* Kauppareissun nimeäminen */
+.trip-rename { margin: 0.75rem 0 0; }
