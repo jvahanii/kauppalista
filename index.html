@@ -2,22 +2,74 @@
 <html lang="fi">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Kauppalista</title>
-  <style>
-    body {
-      margin: 0;
-      font-family: system-ui, sans-serif;
-    }
-    h1 {
-      margin: 0;
-      padding: 1rem;
-      text-align: center;
-      font-size: 4rem;
-    }
-  </style>
+  <meta name="description" content="Perheen yhteinen kauppalista">
+  <meta name="theme-color" content="#2e7d32">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Kauppalista">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <h1>Kauppalista</h1>
+  <header class="top">
+    <h1>Kauppalista</h1>
+    <button type="button" id="share-open" class="ghost" aria-haspopup="dialog">Jaa lista</button>
+  </header>
+
+  <main>
+    <form id="add-form" class="add" autocomplete="off">
+      <label for="new-item" class="visually-hidden">Uusi tuote</label>
+      <input id="new-item" name="name" type="text" maxlength="200" placeholder="Lisää tuote, esim. maito" enterkeyhint="done" required>
+      <button type="submit" class="primary">Lisää</button>
+    </form>
+
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+
+    <section aria-labelledby="todo-heading">
+      <h2 id="todo-heading" class="section-title">Ostettavat <span id="todo-count" class="count"></span></h2>
+      <ul id="todo-list" class="items"></ul>
+      <p id="empty" class="empty" hidden>Lista on tyhjä. Lisää ensimmäinen tuote yllä.</p>
+    </section>
+
+    <section id="done-section" aria-labelledby="done-heading" hidden>
+      <div class="section-row">
+        <h2 id="done-heading" class="section-title">Ostetut <span id="done-count" class="count"></span></h2>
+        <button type="button" id="clear-done" class="ghost danger">Poista ostetut</button>
+      </div>
+      <ul id="done-list" class="items done"></ul>
+    </section>
+  </main>
+
+  <dialog id="share-dialog" aria-labelledby="share-title">
+    <form method="dialog" class="dialog-body">
+      <h2 id="share-title">Jaa lista perheelle</h2>
+      <p>Kaikki, joilla on tämä linkki, näkevät ja muokkaavat samaa listaa. Jaa se vain perheelle.</p>
+      <label for="share-link">Listan linkki</label>
+      <input id="share-link" type="text" readonly>
+      <div class="dialog-actions">
+        <button type="button" id="share-native" class="primary" hidden>Jaa…</button>
+        <button type="button" id="share-copy" class="primary">Kopioi linkki</button>
+      </div>
+
+      <details class="join">
+        <summary>Avaa toinen lista</summary>
+        <label for="join-input">Liitä toisen listan linkki tai koodi</label>
+        <input id="join-input" type="text" placeholder="https://…#lista=…">
+        <button type="button" id="join-button" class="ghost">Avaa lista</button>
+      </details>
+
+      <div class="dialog-actions end">
+        <button value="close" class="ghost">Sulje</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>
