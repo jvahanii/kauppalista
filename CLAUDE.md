@@ -62,6 +62,11 @@ Only when the user asks to return to the starting point:
 
 1. If the user wants to keep the rehearsal result online, first save it as a tag: `git push origin main:refs/tags/harjoitus-<n>` (the next free number).
 2. Reset the working copy: `git reset --hard demo-start`, then `git clean -fd`.
-3. Bring GitHub back in step: `git push --force-with-lease origin main`. This is safe because the user is the only one using this repository. Vercel then publishes the starting point from `main`, so the published site also returns to the starting point.
-4. Git does not reset the database. Drop what the rehearsal created in Supabase (tables and functions) and remove its entries from the migration history, so the same migration names can be run again in the demo. Then check that nothing is left.
-5. Open the dev server in the preview pane again (see "Dev server: always running"), so the starting point is visible and ready for the next rehearsal.
+3. Bring GitHub back in step: `git push --force-with-lease origin main`. This is safe because the user is the only one using this repository.
+4. Republish the starting point. Vercel does not deploy a commit it has already deployed once, so after step 3 the published site still shows the rehearsal. Do this without asking the user:
+   1. Push a temporary commit with the starting point's content: `git push origin $(git commit-tree "demo-start^{tree}" -p demo-start -m "Republish the starting point"):refs/heads/main`.
+   2. Wait until that commit's Vercel status is `success`.
+   3. Force-push `main` back: `git push --force-with-lease origin demo-start:refs/heads/main`. Vercel does not redeploy `demo-start`, so the published site keeps the starting point and Git stays exactly at `demo-start`.
+   4. Check that the published `index.html` matches `git show demo-start:index.html`.
+5. Git does not reset the database. Drop what the rehearsal created in Supabase (tables and functions) and remove its entries from the migration history, so the same migration names can be run again in the demo. Then check that nothing is left.
+6. Open the dev server in the preview pane again (see "Dev server: always running"), so the starting point is visible and ready for the next rehearsal.
