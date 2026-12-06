@@ -24,7 +24,7 @@
     <nav class="tabs" aria-label="Näkymät">
       <button type="button" class="tab" data-view="list" aria-current="page">📝 Lista</button>
       <button type="button" class="tab" data-view="history">🧾 Historia</button>
-      <button type="button" class="tab" data-view="stores">🏪 Kaupat</button>
+      <button type="button" class="tab" data-view="stores">🗂️ Osastot</button>
     </nav>
   </header>
 
@@ -86,8 +86,30 @@
       </details>
     </section>
 
-    <!-- Kaupat -->
+    <!-- Osastot ja kaupat -->
     <section id="view-stores" class="view" hidden>
+      <h2 class="section-title">Osastot</h2>
+      <p class="hint">Lisää, nimeä ja poista osastoja. Vedä osastoa ⠿-kahvasta asettaaksesi oletusjärjestyksen; kaupoille voit tallentaa oman järjestyksen alla.</p>
+      <ol id="depts" class="items order"></ol>
+      <button type="button" id="dept-new" class="primary wide">➕ Uusi osasto</button>
+
+      <form id="dept-editor" class="box editor" hidden>
+        <h2 id="dept-editor-title">Uusi osasto</h2>
+        <label for="dept-name">Osaston nimi</label>
+        <input id="dept-name" type="text" maxlength="60" placeholder="esim. Kasvisproteiinit" required>
+        <label for="dept-emoji">Emoji</label>
+        <div class="emoji-row">
+          <input id="dept-emoji" type="text" maxlength="16" placeholder="🛒" autocomplete="off">
+          <span id="dept-emoji-preview" class="emoji emoji-preview" aria-hidden="true">🛒</span>
+        </div>
+        <div id="dept-emoji-picker" class="emoji-picker" role="group" aria-label="Valitse emoji"></div>
+        <div class="dialog-actions end">
+          <button type="button" id="dept-cancel" class="ghost">Peruuta</button>
+          <button type="submit" class="primary">Tallenna</button>
+        </div>
+      </form>
+
+      <h2 class="section-title">Kaupat</h2>
       <p class="hint">Osastot ovat eri kaupoissa eri järjestyksessä. Tallenna kaupoille oma osastojärjestys, niin lista näkyy siinä järjestyksessä kuin kuljet kaupassa.</p>
       <ul id="stores" class="items"></ul>
       <button type="button" id="store-new" class="primary wide">➕ Uusi kauppa</button>
@@ -96,7 +118,7 @@
         <h2 id="store-editor-title">Uusi kauppa</h2>
         <label for="store-name">Kaupan nimi</label>
         <input id="store-name" type="text" maxlength="80" placeholder="esim. Prisma Kaleva" required>
-        <p class="hint">Järjestä osastot nuolilla siihen järjestykseen, jossa kuljet kaupassa.</p>
+        <p class="hint">Vedä osastot ⠿-kahvasta siihen järjestykseen, jossa kuljet kaupassa.</p>
         <ol id="store-depts" class="items order"></ol>
         <div class="dialog-actions end">
           <button type="button" id="store-cancel" class="ghost">Peruuta</button>
@@ -113,6 +135,7 @@
       <p>Valitse osasto. Sovellus muistaa valinnan ensi kerralla.</p>
       <div id="dept-options" class="dept-grid"></div>
       <div class="dialog-actions end">
+        <button value="new" class="ghost">➕ Uusi osasto…</button>
         <button value="" class="ghost">Peruuta</button>
       </div>
     </form>

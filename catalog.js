@@ -7,7 +7,9 @@
     { id: 'hevi', name: 'Hedelmät ja vihannekset', emoji: '🥦' },
     { id: 'leipa', name: 'Leivät ja leivonnaiset', emoji: '🍞' },
     { id: 'liha', name: 'Liha ja kala', emoji: '🥩' },
-    { id: 'maito', name: 'Maito, juusto ja munat', emoji: '🧀' },
+    { id: 'maito', name: 'Maitotuotteet', emoji: '🥛' },
+    { id: 'juusto', name: 'Juustot', emoji: '🧀' },
+    { id: 'munat', name: 'Munat', emoji: '🥚' },
     { id: 'pakaste', name: 'Pakasteet', emoji: '🧊' },
     { id: 'kuiva', name: 'Kuivatuotteet ja säilykkeet', emoji: '🥫' },
     { id: 'herkku', name: 'Makeiset ja naposteltavat', emoji: '🍫' },
@@ -86,8 +88,8 @@
   add('maito', '🥣', 'jogurt viili rahka skyr');
   add('maito', '🍮', 'vanuk');
   add('maito', '🧈', '=voi =voita levite margariin oivariin');
-  add('maito', '🧀', 'juusto mozzarell =feta fetaa parmesa halloum emmental cheddar');
-  add('maito', '🥚', 'kananmun =muna =munat =munia =munaa');
+  add('juusto', '🧀', 'juusto mozzarell =feta fetaa parmesa halloum emmental cheddar');
+  add('munat', '🥚', 'kananmun =muna =munat =munia =munaa');
 
   add('pakaste', '🧊', 'pakaste pakast');
   add('pakaste', '🍦', 'jäätelö jäätel =jäätis');
@@ -189,12 +191,45 @@
     return best;
   }
 
+  // Käytössä olevat osastot: oletusosastot, joihin on yhdistetty listan omat muutokset
+  // (uudet osastot, nimet, emojit, järjestys ja poistetut). Muut-osasto on aina olemassa.
+  var defaultsById = {};
+  DEPARTMENTS.forEach(function (dept, index) { defaultsById[dept.id] = { dept: dept, index: index }; });
+  var current = DEPARTMENTS.slice();
   var byId = {};
-  DEPARTMENTS.forEach(function (dept) { byId[dept.id] = dept; });
+
+  function index() {
+    byId = {};
+    current.forEach(function (dept) { byId[dept.id] = dept; });
+  }
+
+  function setOverrides(rows) {
+    var custom = {};
+    (rows || []).forEach(function (row) { custom[row.dept_id] = row; });
+    var list = [];
+    DEPARTMENTS.forEach(function (dept, i) {
+      var row = custom[dept.id] || {};
+      if (row.hidden && dept.id !== 'muut') return;
+      list.push({ id: dept.id, name: row.name || dept.name, emoji: row.emoji || dept.emoji, custom: false, sortKey: row.sort != null ? row.sort : 10000 + i });
+    });
+    (rows || []).forEach(function (row, i) {
+      if (defaultsById[row.dept_id] || row.hidden || !row.name) return;
+      list.push({ id: row.dept_id, name: row.name, emoji: row.emoji || '🛒', custom: true, sortKey: row.sort != null ? row.sort : 20000 + i });
+    });
+    list.sort(function (a, b) { return a.sortKey - b.sortKey; });
+    current = list;
+    index();
+  }
+
+  index();
 
   window.KAUPPALISTA_CATALOG = {
-    departments: DEPARTMENTS,
+    get departments() { return current; },
     department: function (id) { return byId[id] || byId.muut; },
+    has: function (id) { return !!byId[id]; },
+    isDefault: function (id) { return !!defaultsById[id]; },
+    defaultOf: function (id) { return defaultsById[id] ? defaultsById[id].dept : null; },
+    setOverrides: setOverrides,
     guess: guess,
   };
 })();

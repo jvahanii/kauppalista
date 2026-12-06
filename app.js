@@ -48,6 +48,15 @@
     storeName: $('store-name'),
     storeDepts: $('store-depts'),
     storeCancel: $('store-cancel'),
+    depts: $('depts'),
+    deptNew: $('dept-new'),
+    deptEditor: $('dept-editor'),
+    deptEditorTitle: $('dept-editor-title'),
+    deptName: $('dept-name'),
+    deptEmoji: $('dept-emoji'),
+    deptEmojiPreview: $('dept-emoji-preview'),
+    deptEmojiPicker: $('dept-emoji-picker'),
+    deptCancel: $('dept-cancel'),
     deptDialog: $('dept-dialog'),
     deptTitle: $('dept-title'),
     deptOptions: $('dept-options'),
@@ -73,6 +82,9 @@
   var activeStoreId = '';
   var deptItemId = null;        // tuote, jonka osastoa ollaan vaihtamassa
   var editing = null;           // { id, order } kun kauppaa muokataan
+  var deptRows = [];            // listan omat osastomuutokset tietokannasta
+  var deptEditing = null;       // { id } kun osastoa muokataan
+  var assignAfterCreate = null; // tuote, joka siirretään juuri luotuun osastoon
   var openTrips = {};           // historiasta auki olevat reissut
 
   // ---------- Tallennus (localStorage voi puuttua tai heittää virheen) ----------
@@ -141,6 +153,11 @@
     products = readCache('products') || [];
     trips = readCache('trips') || [];
     stores = readCache('stores') || [];
+    deptRows = readCache('departments') || [];
+    CATALOG.setOverrides(deptRows);
+    deptEditing = null;
+    els.deptEditor.hidden = true;
+    els.deptNew.hidden = false;
     activeStoreId = storageGet(cacheKey('store')) || '';
     editing = null;
     els.storeEditor.hidden = true;
@@ -211,14 +228,24 @@
       rpc('get_products', { p_code: forCode }),
       rpc('get_trips', { p_code: forCode }),
       rpc('get_stores', { p_code: forCode }),
+      rpc('get_departments', { p_code: forCode }),
     ]).then(function (results) {
       if (seq !== metaSeq || forCode !== code) return;
-      var p = results[0] || [], t = results[1] || [], s = results[2] || [];
-      var listChanged = false;
-      if (!same(p, products)) { products = p; writeCache('products', p); listChanged = true; renderHistory(); }
-      if (!same(t, trips)) { trips = t; writeCache('trips', t); renderHistory(); }
-      if (!same(s, stores)) { stores = s; writeCache('stores', s); listChanged = true; renderStores(); }
-      if (listChanged) renderList();
+      var p = results[0] || [], t = results[1] || [], s = results[2] || [], d = results[3] || [];
+      var deptsChanged = !same(d, deptRows);
+      if (deptsChanged) {
+        deptRows = d;
+        writeCache('departments', d);
+        CATALOG.setOverrides(d);
+      }
+      var listChanged = false, historyChanged = false, storesChanged = false;
+      if (!same(p, products)) { products = p; writeCache('products', p); listChanged = historyChanged = true; }
+      if (!same(t, trips)) { trips = t; writeCache('trips', t); historyChanged = true; }
+      if (!same(s, stores)) { stores = s; writeCache('stores', s); listChanged = storesChanged = true; }
+      // Osastot näkyvät kaikkialla, joten niiden muuttuessa piirretään kaikki.
+      if (deptsChanged || listChanged) renderList();
+      if (deptsChanged || historyChanged) renderHistory();
+      if (deptsChanged || storesChanged) renderStores();
     }).catch(function () { /* lista näyttää virheen; nämä yritetään myöhemmin uudelleen */ });
   }
 
@@ -267,9 +294,9 @@
 
   function categoryFor(name) {
     var remembered = rememberedProduct(name);
-    if (remembered) return remembered.category;
+    if (remembered && CATALOG.has(remembered.category)) return remembered.category;
     var guessed = CATALOG.guess(name);
-    return guessed ? guessed.dept : 'muut';
+    return guessed && CATALOG.has(guessed.dept) ? guessed.dept : 'muut';
   }
 
   function emojiFor(name, category) {
@@ -484,6 +511,12 @@
     renderStores();
   }
 
+  // Osastot-välilehti: osastot ja kaupat.
+  function renderStores() {
+    renderDepts();
+    renderStoreList();
+  }
+
   // ---------- Näyttö: lista ----------
 
   function itemRow(item) {
@@ -686,7 +719,7 @@
 
   // ---------- Näyttö: kaupat ----------
 
-  function renderStores() {
+  function renderStoreList() {
     els.stores.textContent = '';
     stores.forEach(function (store) {
       var li = el('li');
@@ -726,28 +759,34 @@
   function moveDept(index, delta, focusClass) {
     var target = index + delta;
     if (target < 0 || target >= editing.order.length) return;
-    var moved = editing.order.splice(index, 1)[0];
-    editing.order.splice(target, 0, moved);
-    renderEditorDepts();
+    moveStoreDeptTo(index, target);
     // Pidä fokus samassa osastossa, jotta järjestäminen onnistuu myös näppäimistöllä.
     var row = els.storeDepts.children[target];
     var again = row && (row.querySelector('.' + focusClass + ':not(:disabled)') || row.querySelector('button:not(:disabled)'));
     if (again) again.focus();
   }
 
+  function moveStoreDeptTo(from, to) {
+    var moved = editing.order.splice(from, 1)[0];
+    editing.order.splice(to, 0, moved);
+    renderEditorDepts();
+  }
+
   function renderEditorDepts() {
+    if (dragActive) return;
     els.storeDepts.textContent = '';
     editing.order.forEach(function (id, index) {
       var dept = CATALOG.department(id);
       var li = el('li');
+      li.appendChild(dragHandle(dept.name));
       var label = el('span', 'row-label');
       label.appendChild(el('span', 'position', String(index + 1)));
       label.appendChild(el('span', 'emoji', dept.emoji));
       label.appendChild(el('span', 'name', dept.name));
       li.appendChild(label);
-      var up = button('icon up', '↑', 'Siirrä ylemmäs: ' + dept.name, function () { moveDept(index, -1, 'up'); });
+      var up = button('icon up kb-only', '↑', 'Siirrä ylemmäs: ' + dept.name, function () { moveDept(index, -1, 'up'); });
       up.disabled = index === 0;
-      var down = button('icon down', '↓', 'Siirrä alemmas: ' + dept.name, function () { moveDept(index, 1, 'down'); });
+      var down = button('icon down kb-only', '↓', 'Siirrä alemmas: ' + dept.name, function () { moveDept(index, 1, 'down'); });
       down.disabled = index === editing.order.length - 1;
       li.appendChild(up);
       li.appendChild(down);
@@ -773,6 +812,249 @@
         renderList();
         setStatus('🏪 ' + name + ' tallennettu.');
       }, function () {});
+  }
+
+  // ---------- Raahaus ----------
+  // Rivin voi vetää ⠿-kahvasta uuteen kohtaan. Pointer Events toimii hiirellä ja
+  // kosketusnäytöllä (iPhone, Android). Nuolinapit jäävät näppäimistöä varten.
+
+  var dragActive = false;
+
+  function dragHandle(name) {
+    var handle = el('span', 'drag-handle', '⠿');
+    handle.title = 'Vedä siirtääksesi';
+    handle.setAttribute('aria-hidden', 'true');
+    return handle;
+  }
+
+  function makeSortable(list, onMove) {
+    list.addEventListener('pointerdown', function (event) {
+      var handle = event.target.closest('.drag-handle');
+      if (!handle || !list.contains(handle) || event.button > 0) return;
+      var row = handle.closest('li');
+      var from = Array.prototype.indexOf.call(list.children, row);
+      event.preventDefault();
+      dragActive = true;
+      row.classList.add('dragging');
+      list.classList.add('sorting');
+      var lastY = event.clientY;
+
+      // Siirretään naapureita raahattavan rivin ohi, jotta rivi itse pysyy paikallaan DOMissa.
+      function place() {
+        var prev = row.previousElementSibling;
+        var next = row.nextElementSibling;
+        while (prev && lastY < middle(prev)) {
+          list.insertBefore(prev, row.nextElementSibling);
+          prev = row.previousElementSibling;
+        }
+        while (next && lastY > middle(next)) {
+          list.insertBefore(next, row);
+          next = row.nextElementSibling;
+        }
+      }
+      function middle(node) {
+        var rect = node.getBoundingClientRect();
+        return rect.top + rect.height / 2;
+      }
+      // Vierittää sivua, kun rivi viedään ruudun ylä- tai alareunaan.
+      var scroller = window.setInterval(function () {
+        var top = document.querySelector('.top').offsetHeight + 50;
+        var step = lastY < top ? -10 : lastY > window.innerHeight - 50 ? 10 : 0;
+        if (step) { window.scrollBy(0, step); place(); }
+      }, 30);
+
+      function move(e) {
+        lastY = e.clientY;
+        place();
+      }
+      function end() {
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', end);
+        window.removeEventListener('pointercancel', end);
+        window.clearInterval(scroller);
+        row.classList.remove('dragging');
+        list.classList.remove('sorting');
+        dragActive = false;
+        var to = Array.prototype.indexOf.call(list.children, row);
+        if (to !== from) onMove(from, to);
+      }
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', end);
+      window.addEventListener('pointercancel', end);
+    });
+  }
+
+  // ---------- Osastot ----------
+
+  var EMOJI_CHOICES = ('🥛 🧀 🥚 🥩 🐟 🍗 🍞 🥐 🥦 🍎 🥕 🌱 🧊 🍦 🥫 🍝 🍚 🧂 🍫 🍪 🥤 🧃 ☕ 🍺 🍷 ' +
+    '🧽 🧻 🧴 💊 👶 🐾 🌸 🎁 📦 🔧 🛒').split(' ');
+
+  // Piirtää listan uudelleen niin, että näppäimistöfokus pysyy samassa napissa.
+  function keepFocus(container, render) {
+    var active = document.activeElement;
+    var label = active && container.contains(active) ? active.getAttribute('aria-label') : null;
+    render();
+    if (!label) return;
+    var buttons = container.querySelectorAll('button');
+    for (var i = 0; i < buttons.length; i++) {
+      if (buttons[i].getAttribute('aria-label') === label && !buttons[i].disabled) { buttons[i].focus(); return; }
+    }
+  }
+
+  function renderDepts() {
+    if (dragActive) return;
+    keepFocus(els.depts, drawDepts);
+  }
+
+  function drawDepts() {
+    var depts = CATALOG.departments;
+    els.depts.textContent = '';
+    depts.forEach(function (dept, index) {
+      var li = el('li');
+      li.appendChild(dragHandle(dept.name));
+      var label = el('span', 'row-label');
+      label.appendChild(el('span', 'position', String(index + 1)));
+      label.appendChild(el('span', 'emoji', dept.emoji));
+      label.appendChild(el('span', 'name', dept.name));
+      li.appendChild(label);
+
+      var up = button('icon up kb-only', '↑', 'Siirrä ylemmäs: ' + dept.name, function () { moveDefaultDept(index, -1, 'up'); });
+      up.disabled = index === 0;
+      var down = button('icon down kb-only', '↓', 'Siirrä alemmas: ' + dept.name, function () { moveDefaultDept(index, 1, 'down'); });
+      down.disabled = index === depts.length - 1;
+      var edit = button('icon', '✎', 'Muokkaa osastoa ' + dept.name, function () { openDeptEditor(dept); });
+      li.appendChild(up);
+      li.appendChild(down);
+      li.appendChild(edit);
+      if (dept.id !== 'muut') {
+        li.appendChild(button('icon remove', '×', 'Poista osasto ' + dept.name, function () { removeDept(dept); }));
+      } else {
+        li.appendChild(el('span', 'icon-spacer'));
+      }
+      els.depts.appendChild(li);
+    });
+  }
+
+  // Tallentaa osastojärjestyksen sekä näytölle heti että tietokantaan.
+  function saveDeptOrder(ids) {
+    var byId = {};
+    deptRows.forEach(function (row) { byId[row.dept_id] = row; });
+    ids.forEach(function (id, i) {
+      if (byId[id]) byId[id].sort = i + 1;
+      else deptRows.push({ dept_id: id, name: null, emoji: null, sort: i + 1, hidden: false });
+    });
+    CATALOG.setOverrides(deptRows);
+    writeCache('departments', deptRows);
+    return send('set_department_order', { p_code: code, p_ids: ids }, 'Osastojärjestyksen tallennus epäonnistui.');
+  }
+
+  function moveDefaultDeptTo(from, to) {
+    var ids = CATALOG.departments.map(function (d) { return d.id; });
+    ids.splice(to, 0, ids.splice(from, 1)[0]);
+    saveDeptOrder(ids).catch(function () {});
+    renderAll();
+  }
+
+  function moveDefaultDept(index, delta, focusClass) {
+    var target = index + delta;
+    if (target < 0 || target >= CATALOG.departments.length) return;
+    moveDefaultDeptTo(index, target);
+    var row = els.depts.children[target];
+    var again = row && (row.querySelector('.' + focusClass + ':not(:disabled)') || row.querySelector('button:not(:disabled)'));
+    if (again) again.focus();
+  }
+
+  function openDeptEditor(dept) {
+    deptEditing = { id: dept ? dept.id : null };
+    els.deptEditorTitle.textContent = dept ? 'Muokkaa osastoa' : 'Uusi osasto';
+    els.deptName.value = dept ? dept.name : '';
+    els.deptEmoji.value = dept ? dept.emoji : '';
+    updateEmojiPreview();
+    els.deptEditor.hidden = false;
+    els.deptNew.hidden = true;
+    els.deptEditor.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    els.deptName.focus({ preventScroll: true });
+  }
+
+  function closeDeptEditor() {
+    deptEditing = null;
+    assignAfterCreate = null;
+    els.deptEditor.hidden = true;
+    els.deptNew.hidden = false;
+  }
+
+  function firstEmoji(text) {
+    text = (text || '').trim();
+    if (!text) return '';
+    if (window.Intl && Intl.Segmenter) {
+      var first = new Intl.Segmenter('fi', { granularity: 'grapheme' }).segment(text)[Symbol.iterator]().next();
+      return first.done ? '' : first.value.segment;
+    }
+    return Array.from(text).slice(0, 2).join('');
+  }
+
+  function updateEmojiPreview() {
+    els.deptEmojiPreview.textContent = firstEmoji(els.deptEmoji.value) || '🛒';
+  }
+
+  function saveDeptEditor(event) {
+    event.preventDefault();
+    if (!deptEditing) return;
+    var name = els.deptName.value.trim();
+    var emoji = firstEmoji(els.deptEmoji.value) || '🛒';
+    if (!name) return;
+    var draft = deptEditing;
+    var itemToAssign = assignAfterCreate;
+    send('save_department', { p_code: code, p_dept_id: draft.id, p_name: name, p_emoji: emoji }, 'Osaston tallennus epäonnistui.')
+      .then(function (id) {
+        var row = deptRows.filter(function (r) { return r.dept_id === id; })[0];
+        if (row) { row.name = name; row.emoji = emoji; row.hidden = false; }
+        else deptRows.push({ dept_id: id, name: name, emoji: emoji, sort: null, hidden: false });
+        CATALOG.setOverrides(deptRows);
+        if (!draft.id) {
+          // Uusi osasto ennen Muut-osastoa.
+          var ids = CATALOG.departments.map(function (d) { return d.id; }).filter(function (x) { return x !== id; });
+          var muut = ids.indexOf('muut');
+          ids.splice(muut >= 0 ? muut : ids.length, 0, id);
+          saveDeptOrder(ids).catch(function () {});
+        }
+        writeCache('departments', deptRows);
+        closeDeptEditor();
+        renderAll();
+        setStatus(emoji + ' ' + name + ' tallennettu.');
+        if (itemToAssign) {
+          setCategory(itemToAssign, id);
+          showView('list');
+        }
+      }, function () {});
+  }
+
+  function removeDept(dept) {
+    var count = items.filter(function (item) { return item.category === dept.id; }).length;
+    var question = 'Poistetaanko osasto ' + dept.emoji + ' ' + dept.name + '?' +
+      (count ? ' Sen ' + count + ' tuotetta siirtyvät Muut-osastoon.' : '');
+    if (!window.confirm(question)) return;
+    var row = deptRows.filter(function (r) { return r.dept_id === dept.id; })[0];
+    if (row) row.hidden = true;
+    else deptRows.push({ dept_id: dept.id, name: null, emoji: null, sort: null, hidden: true });
+    CATALOG.setOverrides(deptRows);
+    writeCache('departments', deptRows);
+    items.forEach(function (item) { if (item.category === dept.id) item.category = 'muut'; });
+    products.forEach(function (product) { if (product.category === dept.id) product.category = 'muut'; });
+    renderAll();
+    send('remove_department', { p_code: code, p_dept_id: dept.id }, 'Osaston poisto epäonnistui.')
+      .then(function () { refresh(); }, function () {});
+  }
+
+  function renderEmojiPicker() {
+    EMOJI_CHOICES.forEach(function (emoji) {
+      var choice = button('emoji-choice', null, 'Valitse ' + emoji, function () {
+        els.deptEmoji.value = emoji;
+        updateEmojiPreview();
+      });
+      choice.appendChild(el('span', 'emoji', emoji));
+      els.deptEmojiPicker.appendChild(choice);
+    });
   }
 
   // ---------- Jakaminen ----------
@@ -851,10 +1133,25 @@
   els.storeNew.addEventListener('click', function () { openEditor(null); });
   els.storeCancel.addEventListener('click', closeEditor);
   els.storeEditor.addEventListener('submit', saveEditor);
+  els.deptNew.addEventListener('click', function () { openDeptEditor(null); });
+  els.deptCancel.addEventListener('click', closeDeptEditor);
+  els.deptEditor.addEventListener('submit', saveDeptEditor);
+  els.deptEmoji.addEventListener('input', updateEmojiPreview);
+  makeSortable(els.depts, moveDefaultDeptTo);
+  makeSortable(els.storeDepts, moveStoreDeptTo);
+  renderEmojiPicker();
 
   els.deptDialog.addEventListener('close', function () {
     var chosen = els.deptDialog.returnValue;
-    if (deptItemId && chosen && chosen !== 'close') setCategory(deptItemId, chosen);
+    if (deptItemId && chosen === 'new') {
+      // Uusi osasto tuotteelle: luodaan osasto ja siirretään tuote siihen.
+      var itemId = deptItemId;
+      showView('stores');
+      openDeptEditor(null);
+      assignAfterCreate = itemId;
+    } else if (deptItemId && chosen && chosen !== 'close') {
+      setCategory(deptItemId, chosen);
+    }
     deptItemId = null;
   });
 
