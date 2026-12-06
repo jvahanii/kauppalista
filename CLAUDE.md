@@ -36,6 +36,15 @@ The app reaches the database with the publishable key alone, through these funct
 
 The dev server is defined in `.claude/launch.json` (name `kauppalista`, a static server on http://127.0.0.1:8123). At the start of every session, before anything else, start it with `preview_start` (name `kauppalista`) so the app is open in the browser pane, without asking the user. If it is already running, reuse it. Keep it running for the whole session.
 
+## Test data: remove it without confirmations
+
+The Supabase MCP server itself asks the user to confirm destructive SQL (`delete`, `drop`), and no Claude Code setting can turn that off. The user does not want those questions for test data, so:
+
+- Never remove test data with SQL through the MCP server.
+- Test with a separate test list code, and remove the test data through the app's own RPC functions over HTTP with the publishable key (for example `remove_item`, `remove_store`), from the browser or a script.
+- Design the schema so that everything the app stores for a list can also be removed through its functions; do not add tables whose rows the app cannot remove.
+- Use SQL through the MCP server only for schema changes, checks and returning to the starting point.
+
 ## Publishing: Vercel, already set up
 
 Vercel publishes the site automatically from `main`: every push to `main` deploys it. Do not set up GitHub Pages or any other hosting, and do not ask the user about publishing. To check a deploy, read the Vercel commit status on GitHub (`gh api repos/<owner>/<repo>/commits/<sha>/statuses`).
