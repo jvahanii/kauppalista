@@ -3,21 +3,150 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#2e7d32">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" href="icons/favicon-32.png" sizes="32x32">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <title>Kauppalista</title>
-  <style>
-    body {
-      margin: 0;
-      font-family: system-ui, sans-serif;
-    }
-    h1 {
-      margin: 0;
-      padding: 1rem;
-      text-align: center;
-      font-size: 4rem;
-    }
-  </style>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <h1>Kauppalista</h1>
+  <div id="app" class="app-container">
+    <header class="app-header">
+      <h1>Kauppalista</h1>
+      <div class="header-buttons">
+        <select id="langSelect" class="lang-select">
+          <option value="fi">Suomi</option>
+          <option value="en">English</option>
+        </select>
+      </div>
+    </header>
+
+    <main id="main" class="app-main">
+      <!-- Initial state: no list -->
+      <div id="initialState" class="initial-state">
+        <button id="newListBtn" class="btn btn-primary">Uusi lista</button>
+        <div class="divider">tai</div>
+        <form id="loadListForm" class="load-form">
+          <label>
+            <input type="text" id="codeInput" placeholder="Listan koodi (vähintään 16 merkkiä)" maxlength="256">
+          </label>
+          <button type="submit" class="btn btn-secondary">Lataa lista</button>
+        </form>
+      </div>
+
+      <!-- Active list state -->
+      <div id="listState" class="list-state" style="display: none;">
+        <div class="list-info">
+          <span id="codeDisplay" class="code-display"></span>
+          <button id="copyBtn" class="btn-icon">📋</button>
+        </div>
+
+        <div class="tabs-mobile" id="tabsContainer">
+          <button class="tab-btn tab-btn-active" data-tab="items">Ostokset</button>
+          <button class="tab-btn" data-tab="history">Historia</button>
+        </div>
+
+        <div class="layout">
+          <!-- Left column: current items and stores -->
+          <div id="itemsTab" class="tab-content tab-active">
+            <section class="items-section">
+              <h2 id="itemsTitle">Ostokset</h2>
+
+              <div class="store-selector">
+                <select id="storeSelect" class="store-select">
+                  <option value="">Valitse kauppa...</option>
+                </select>
+                <button id="addStoreBtn" class="btn-icon">➕ Kauppa</button>
+                <button id="editStoreBtn" class="btn-icon">⚙️</button>
+              </div>
+
+              <div class="add-item-form">
+                <input type="text" id="itemInput" placeholder="Lisää ostos" maxlength="120">
+                <select id="deptSelect" class="dept-select">
+                  <option value="other">Muu</option>
+                </select>
+                <button id="addItemBtn" class="btn-icon">➕</button>
+              </div>
+
+              <div id="itemsList" class="items-list"></div>
+
+              <button id="clearDoneBtn" class="btn btn-small">Poista valmiit</button>
+            </section>
+          </div>
+
+          <!-- Right column: history -->
+          <div id="historyTab" class="tab-content">
+            <section class="history-section">
+              <h2 id="historyTitle">Aiemmin ostetut</h2>
+              <div id="historyList" class="history-list"></div>
+            </section>
+          </div>
+        </div>
+
+        <div class="controls">
+          <button id="finishTripBtn" class="btn btn-success">Valmis</button>
+          <button id="closeListBtn" class="btn btn-danger">Sulje lista</button>
+        </div>
+      </div>
+
+      <!-- Modal dialogs -->
+      <dialog id="storeDialog" class="dialog">
+        <div class="dialog-content">
+          <h3 id="storeDialogTitle">Kauppa</h3>
+          <input type="text" id="storeNameInput" placeholder="Kaupan nimi" maxlength="60">
+          <div class="dialog-depts" id="dialogDepts"></div>
+          <div class="dialog-buttons">
+            <button id="saveDeptOrderBtn" class="btn btn-primary">Tallenna</button>
+            <button id="deleteDeptBtn" class="btn btn-danger">Poista kauppa</button>
+            <button id="closeStoreDialogBtn" class="btn btn-secondary">Peruuta</button>
+          </div>
+        </div>
+      </dialog>
+
+      <dialog id="newStoreDialog" class="dialog">
+        <div class="dialog-content">
+          <h3>Uusi kauppa</h3>
+          <input type="text" id="newStoreNameInput" placeholder="Kaupan nimi" maxlength="60">
+          <div class="dialog-buttons">
+            <button id="createStoreBtn" class="btn btn-primary">Luo</button>
+            <button id="closeNewStoreDialogBtn" class="btn btn-secondary">Peruuta</button>
+          </div>
+        </div>
+      </dialog>
+
+      <dialog id="newDeptDialog" class="dialog">
+        <div class="dialog-content">
+          <h3>Uusi osasto</h3>
+          <input type="text" id="newDeptNameInput" placeholder="Osasto" maxlength="40">
+          <div class="dialog-buttons">
+            <button id="createDeptBtn" class="btn btn-primary">Luo</button>
+            <button id="closeNewDeptDialogBtn" class="btn btn-secondary">Peruuta</button>
+          </div>
+        </div>
+      </dialog>
+
+      <dialog id="historyDialog" class="dialog">
+        <div class="dialog-content">
+          <h3>Vanha lista</h3>
+          <div id="historyItemsList" class="history-items"></div>
+          <div class="dialog-buttons">
+            <button id="reuseHistoryBtn" class="btn btn-primary">Käytä uudelleen</button>
+            <button id="deleteHistoryBtn" class="btn btn-danger">Poista</button>
+            <button id="closeHistoryDialogBtn" class="btn btn-secondary">Peruuta</button>
+          </div>
+        </div>
+      </dialog>
+    </main>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="i18n.js"></script>
+  <script src="app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator && window.isSecureContext) {
+      navigator.serviceWorker.register('sw.js');
+    }
+  </script>
 </body>
 </html>
