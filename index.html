@@ -2,22 +2,156 @@
 <html lang="fi">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Kauppalista</title>
-  <style>
-    body {
-      margin: 0;
-      font-family: system-ui, sans-serif;
-    }
-    h1 {
-      margin: 0;
-      padding: 1rem;
-      text-align: center;
-      font-size: 4rem;
-    }
-  </style>
+  <meta name="description" content="Perheen yhteinen kauppalista osastoittain">
+  <meta name="theme-color" content="#2f7d32">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Kauppalista">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <h1>Kauppalista</h1>
+  <header id="top" class="top">
+    <div class="bar">
+      <h1 class="brand">
+        <img src="icons/icon.svg" alt="" width="30" height="30">
+        <span data-t="appName">Kauppalista</span>
+      </h1>
+      <span id="sync" class="sync" role="status" aria-live="polite"></span>
+      <button id="lang" type="button" class="pill">In English</button>
+      <div class="menu-wrap">
+        <button id="menu-btn" type="button" class="icon-btn" aria-haspopup="true" aria-expanded="false" aria-controls="menu" data-t-aria="menu" aria-label="Valikko">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+        <div id="menu" class="menu" hidden>
+          <button type="button" data-open="old" data-t="oldLists">Vanhat listat</button>
+          <button type="button" data-open="stores" data-t="storesMenu">Kaupat ja osastojärjestys</button>
+          <button type="button" data-open="depts" data-t="ownDepts">Omat osastot</button>
+          <button type="button" data-open="share" data-t="share">Jaa lista perheelle</button>
+        </div>
+      </div>
+    </div>
+    <div class="bar store-bar">
+      <label for="store" data-t="store">Kauppa</label>
+      <select id="store"></select>
+    </div>
+    <div class="tabs" role="tablist">
+      <button id="tab-list" type="button" role="tab" aria-selected="true" aria-controls="list-pane" data-t="tabList">Lista</button>
+      <button id="tab-history" type="button" role="tab" aria-selected="false" aria-controls="history-pane" data-t="tabHistory">Aiemmin ostetut</button>
+    </div>
+  </header>
+
+  <main id="layout" class="layout" data-tab="list">
+    <section id="list-pane" class="list-pane" role="tabpanel" aria-labelledby="tab-list">
+      <form id="add-form" class="add-row" autocomplete="off">
+        <input id="add-input" type="text" list="suggest" maxlength="120" enterkeyhint="done" data-t-ph="addPh" data-t-aria="addPh" placeholder="Lisää ostos, esim. maito" aria-label="Lisää ostos, esim. maito">
+        <button type="submit" class="primary" data-t="add">Lisää</button>
+      </form>
+      <datalist id="suggest"></datalist>
+
+      <div id="groups"></div>
+      <p id="list-empty" class="empty" hidden></p>
+
+      <section id="cart" class="cart" hidden>
+        <h2><span data-t="cart">Korissa</span> <span id="cart-count" class="muted"></span></h2>
+        <ul id="cart-items" class="rows"></ul>
+        <button id="finish" type="button" class="primary block" data-t="finish">Kauppareissu valmis</button>
+        <p class="note" data-t="finishNote"></p>
+        <button id="clear" type="button" class="linkish" data-t="clearCart"></button>
+      </section>
+    </section>
+
+    <aside id="history-pane" class="history-pane" role="tabpanel" aria-labelledby="tab-history">
+      <h2 data-t="history">Aiemmin ostetut</h2>
+      <p class="note" data-t="historyNote"></p>
+      <input id="history-filter" type="search" data-t-ph="historyFilter" data-t-aria="historyFilter">
+      <ul id="history" class="history"></ul>
+      <p id="history-empty" class="empty" hidden data-t="historyEmpty"></p>
+    </aside>
+  </main>
+
+  <!-- Osaston valinta ostokselle -->
+  <dialog id="picker" class="sheet">
+    <div class="sheet-body">
+      <h2 id="picker-title"></h2>
+      <div id="picker-options" class="choices"></div>
+      <div class="actions"><span class="grow"></span><button type="button" data-close data-t="cancel">Peruuta</button></div>
+    </div>
+  </dialog>
+
+  <!-- Kaupat ja osastojärjestys -->
+  <dialog id="stores-dialog" class="sheet">
+    <form id="store-form" class="sheet-body">
+      <h2 data-t="storesTitle">Kaupat ja osastojärjestys</h2>
+      <p class="note" data-t="storesNote"></p>
+      <div id="store-tabs" class="store-tabs"></div>
+      <label for="store-name" class="field-label" data-t="storeName">Kaupan nimi</label>
+      <input id="store-name" type="text" maxlength="60" required data-t-ph="storeNamePh">
+      <h3 data-t="orderTitle">Osastojen järjestys</h3>
+      <ol id="order" class="order"></ol>
+      <div class="actions">
+        <button id="store-delete" type="button" class="danger" data-t="deleteStore">Poista kauppa</button>
+        <span class="grow"></span>
+        <button type="button" data-close data-t="close">Sulje</button>
+        <button type="submit" class="primary" data-t="save">Tallenna</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Omat osastot -->
+  <dialog id="depts-dialog" class="sheet">
+    <div class="sheet-body">
+      <h2 data-t="ownDeptsTitle">Omat osastot</h2>
+      <p class="note" data-t="ownDeptsNote"></p>
+      <form id="dept-form" class="add-row" autocomplete="off">
+        <input id="dept-input" type="text" maxlength="40" required data-t-ph="deptPh" data-t-aria="deptPh">
+        <button type="submit" class="primary" data-t="add">Lisää</button>
+      </form>
+      <ul id="own-depts" class="plain"></ul>
+      <p id="own-empty" class="empty" data-t="ownEmpty"></p>
+      <div class="actions"><span class="grow"></span><button type="button" data-close data-t="close">Sulje</button></div>
+    </div>
+  </dialog>
+
+  <!-- Vanhat listat -->
+  <dialog id="old-dialog" class="sheet">
+    <div class="sheet-body">
+      <h2 data-t="oldTitle">Vanhat listat</h2>
+      <p id="old-loading" class="note" data-t="loading" hidden></p>
+      <div id="old-list"></div>
+      <p id="old-empty" class="empty" hidden data-t="oldEmpty"></p>
+      <div class="actions"><span class="grow"></span><button type="button" data-close data-t="close">Sulje</button></div>
+    </div>
+  </dialog>
+
+  <!-- Jakaminen -->
+  <dialog id="share-dialog" class="sheet">
+    <div class="sheet-body">
+      <h2 data-t="shareTitle">Jaa lista perheelle</h2>
+      <p class="note" data-t="shareNote"></p>
+      <input id="share-url" type="text" readonly data-t-aria="shareTitle">
+      <div class="actions">
+        <button id="share-native" type="button" data-t="shareNative" hidden>Jaa…</button>
+        <span class="grow"></span>
+        <button type="button" data-close data-t="close">Sulje</button>
+        <button id="share-copy" type="button" class="primary" data-t="copy">Kopioi linkki</button>
+      </div>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden>
+    <span id="toast-text"></span>
+    <button id="toast-btn" type="button" class="linkish" hidden></button>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="i18n.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>
