@@ -34,7 +34,12 @@ The app reaches the database with the publishable key alone, through these funct
 
 ## Dev server: always running
 
-The dev server is defined in `.claude/launch.json` (name `kauppalista`, a static server on http://127.0.0.1:8123). At the start of every session, before anything else, start it with `preview_start` (name `kauppalista`) so the app is open in the browser pane, without asking the user. If it is already running, reuse it. Keep it running for the whole session.
+The dev server is defined in `.claude/launch.json` (name `kauppalista`, a static server on http://127.0.0.1:8123). Open it in the browser pane before anything else, without asking the user:
+
+- at the start of every session, and
+- at the start of every rehearsal, also later in the same session: when a new app request arrives, and right after returning to the starting point.
+
+Open it with `preview_start` (name `kauppalista`) and show the preview pane. If the server is already running, still call `preview_start` (it reuses the server) and show the pane, so the user sees the app. Keep it running for the whole session.
 
 ## Test data: remove it without confirmations
 
@@ -59,3 +64,4 @@ Only when the user asks to return to the starting point:
 2. Reset the working copy: `git reset --hard demo-start`, then `git clean -fd`.
 3. Bring GitHub back in step: `git push --force-with-lease origin main`. This is safe because the user is the only one using this repository. Vercel then publishes the starting point from `main`, so the published site also returns to the starting point.
 4. Git does not reset the database. Drop what the rehearsal created in Supabase (tables and functions) and remove its entries from the migration history, so the same migration names can be run again in the demo. Then check that nothing is left.
+5. Open the dev server in the preview pane again (see "Dev server: always running"), so the starting point is visible and ready for the next rehearsal.
