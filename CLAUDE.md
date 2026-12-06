@@ -15,6 +15,8 @@ The Supabase project is already chosen and connected. Never ask the user which d
 
 At the starting point the database is empty: no tables and no functions. Create the schema yourself with the Supabase MCP server `supabase-kauppalista` (configured in `.mcp.json` and scoped to this project): use its migration tool for the schema, and its other tools to check the result. Do not use any other Supabase connector, and do not create or pick another project. If the server asks the user to sign in, ask them to do it and then continue.
 
+Always run database migrations directly: as soon as a schema change is written, apply it with the migration tool and check the result. Do not ask the user for permission first, and do not leave a migration for the user to run. Also save each migration in `supabase/migrations/<version>_<name>.sql`, using the version the migration history gives it.
+
 Build the schema as follows:
 
 - A table for the items, with `id uuid`, `code text`, `name text`, `done boolean` and `created_at timestamptz`. Turn on row level security with no policies, so the table is closed to direct access from the browser.
