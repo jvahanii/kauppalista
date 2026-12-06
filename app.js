@@ -11,7 +11,8 @@
   var MIN_CODE_LENGTH = 16;
   var POLL_MS = 5000;
   var META_POLL_MS = 30000;
-  var FREQUENT_COUNT = 12;
+  var FREQUENT_COUNT = 12;   // puhelimessa näytetään näin monta, ellei haeta
+  var FREQUENT_MAX = 100;
 
   function $(id) { return document.getElementById(id); }
 
@@ -27,6 +28,8 @@
     storeHint: $('store-hint'),
     frequent: $('frequent'),
     frequentChips: $('frequent-chips'),
+    frequentFilter: $('frequent-filter'),
+    frequentNone: $('frequent-none'),
     todoGroups: $('todo-groups'),
     todoCount: $('todo-count'),
     empty: $('empty'),
@@ -543,7 +546,7 @@
     els.doneSection.hidden = done.length === 0;
 
     renderStoreSelect();
-    renderFrequent(todo);
+    renderFrequent();
     renderProductNames();
   }
 
@@ -563,21 +566,42 @@
     els.storeSelect.value = activeStoreId;
   }
 
-  function renderFrequent(todo) {
+  // Aiemmin ostetut: leveällä näytöllä listan oikealla puolella, puhelimessa listan yläpuolella.
+  function renderFrequent() {
     var onList = {};
-    todo.forEach(function (item) { onList[nameKey(item.name)] = true; });
-    var frequent = products
-      .filter(function (p) { return p.times_bought > 0 && !onList[nameKey(p.name)]; })
-      .slice(0, FREQUENT_COUNT);
+    items.forEach(function (item) { if (!item.done) onList[nameKey(item.name)] = true; });
+    var bought = products.filter(function (p) { return p.times_bought > 0 && !onList[nameKey(p.name)]; });
+    var filter = nameKey(els.frequentFilter.value);
+    var shown = bought
+      .filter(function (p) { return !filter || nameKey(p.name).indexOf(filter) >= 0; })
+      .slice(0, FREQUENT_MAX);
 
-    els.frequent.hidden = frequent.length === 0;
+    els.frequent.hidden = bought.length === 0 && !filter;
+    els.frequentFilter.hidden = bought.length <= FREQUENT_COUNT && !filter;
+    els.frequent.classList.toggle('filtering', !!filter);
+    els.frequentNone.hidden = shown.length > 0 || !filter;
+
+    // Fokus säilyy samassa kohdassa, kun napautettu tuote poistuu listasta.
+    var focusIndex = -1;
+    var chips = els.frequentChips.children;
+    for (var i = 0; i < chips.length; i++) if (chips[i] === document.activeElement) focusIndex = i;
+
     els.frequentChips.textContent = '';
-    frequent.forEach(function (product) {
-      var chip = button('chip', null, 'Lisää ' + product.name + ' listalle', function () { addItem(product.name, product.category); });
+    shown.forEach(function (product, index) {
+      var chip = button('chip' + (index >= FREQUENT_COUNT ? ' more' : ''), null,
+        'Lisää ' + product.name + ' listalle (ostettu ' + product.times_bought + ' kertaa)',
+        function () { addItem(product.name, product.category); });
       chip.appendChild(el('span', 'emoji', emojiFor(product.name, product.category)));
-      chip.appendChild(document.createTextNode(' ' + product.name));
+      chip.appendChild(el('span', 'chip-name', product.name));
+      chip.appendChild(el('span', 'chip-meta', product.times_bought + '×'));
+      chip.appendChild(el('span', 'chip-add', '+'));
       els.frequentChips.appendChild(chip);
     });
+
+    if (focusIndex >= 0 && els.frequentChips.children.length) {
+      var next = els.frequentChips.children[Math.min(focusIndex, els.frequentChips.children.length - 1)];
+      if (next) next.focus({ preventScroll: true });
+    }
   }
 
   function renderProductNames() {
@@ -804,6 +828,15 @@
   els.tabs.forEach(function (tab) {
     tab.addEventListener('click', function () { showView(tab.getAttribute('data-view')); });
   });
+
+  els.frequentFilter.addEventListener('input', renderFrequent);
+
+  // Yläpalkin korkeus, jotta oikean reunan paneeli pysyy näkyvissä sen alla.
+  function measureHeader() {
+    document.documentElement.style.setProperty('--header-h', document.querySelector('.top').offsetHeight + 'px');
+  }
+  window.addEventListener('resize', measureHeader);
+  measureHeader();
 
   els.storeSelect.addEventListener('change', function () {
     chooseStore(els.storeSelect.value);

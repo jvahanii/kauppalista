@@ -10,7 +10,13 @@
   --accent-text: #ffffff;
   --danger: #b3261e;
   --radius: 12px;
+  --page-w: 40rem;
+  --header-h: 0px;
   color-scheme: light dark;
+}
+
+@media (min-width: 760px) {
+  :root { --page-w: 64rem; }
 }
 
 @media (prefers-color-scheme: dark) {
@@ -68,7 +74,7 @@ button, input, select { font: inherit; color: inherit; }
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  max-width: 40rem;
+  max-width: var(--page-w);
   margin: 0 auto;
   padding-top: 0.6rem;
 }
@@ -86,7 +92,7 @@ button, input, select { font: inherit; color: inherit; }
 
 .tabs {
   display: flex;
-  max-width: 40rem;
+  max-width: var(--page-w);
   margin: 0.4rem auto 0;
 }
 
@@ -109,7 +115,7 @@ button, input, select { font: inherit; color: inherit; }
 }
 
 main {
-  max-width: 40rem;
+  max-width: var(--page-w);
   margin: 0 auto;
   padding: 0.5rem max(1rem, env(safe-area-inset-right)) 2.5rem max(1rem, env(safe-area-inset-left));
 }
@@ -126,7 +132,7 @@ main {
   min-width: 0;
 }
 
-input[type="text"], select {
+input[type="text"], input[type="search"], select {
   width: 100%;
   min-height: 48px;
   padding: 0.6rem 0.8rem;
@@ -136,7 +142,7 @@ input[type="text"], select {
   font-size: 1.05rem; /* vähintään 16px, ettei iPhone zoomaa */
 }
 
-input[type="text"]:focus, select:focus {
+input[type="text"]:focus, input[type="search"]:focus, select:focus {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
@@ -244,7 +250,86 @@ button:disabled { opacity: 0.45; cursor: default; }
   font-size: 0.95rem;
 }
 
-/* ---------- Usein ostetut ja historian sirut ---------- */
+/* ---------- Sivun asettelu: lista ja aiemmin ostetut ---------- */
+
+#view-history, #view-stores {
+  max-width: 40rem;
+  margin: 0 auto;
+}
+
+.list-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.frequent { margin-top: 0.25rem; }
+.frequent .section-title { margin-bottom: 0.4rem; }
+.frequent input[type="search"] { margin-bottom: 0.5rem; }
+.frequent .hint { display: none; }
+.frequent #frequent-none { display: block; }
+
+/* Puhelimessa: rivi siruja listan yläpuolella, enintään 12 ellei haeta. */
+.frequent:not(.filtering) .chip.more { display: none; }
+.chip-meta, .chip-add { display: none; }
+
+/* Leveä näyttö: aiemmin ostetut listan oikealla puolella ja aina näkyvissä. */
+@media (min-width: 760px) {
+  .list-layout {
+    grid-template-columns: minmax(0, 1fr) 20rem;
+    grid-template-rows: auto 1fr; /* ylärivi ei veny oikean paneelin korkuiseksi */
+    grid-template-areas: "top side" "main side";
+    column-gap: 2rem;
+  }
+  .list-top { grid-area: top; }
+  .list-main { grid-area: main; }
+
+  .frequent {
+    grid-area: side;
+    align-self: start;
+    position: sticky;
+    top: calc(var(--header-h) + 0.75rem);
+    max-height: calc(100vh - var(--header-h) - 4rem); /* mahtuu myös sivun lopussa yläpalkin alle */
+    overflow-y: auto;
+    margin-top: 0;
+    padding: 0.25rem 0.75rem 0.75rem;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+  }
+  .frequent .section-title { margin-top: 0.75rem; }
+  .frequent .hint { display: block; margin-top: 0; }
+
+  .frequent .chips { flex-direction: column; gap: 0; flex-wrap: nowrap; }
+  .frequent .chip, .frequent .chip.more {
+    display: flex;
+    width: 100%;
+    min-height: 44px;
+    padding: 0.35rem 0.5rem;
+    border: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+    background: transparent;
+    text-align: left;
+  }
+  .frequent .chip:first-child { border-top: 0; }
+  .frequent .chip:hover, .frequent .chip:focus-visible { background: var(--accent-soft); }
+  .chip-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .chip-meta { display: inline; color: var(--muted); font-size: 0.8rem; }
+  .chip-add {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.6rem;
+    height: 1.6rem;
+    border-radius: 50%;
+    background: var(--accent);
+    color: var(--accent-text);
+    font-weight: 700;
+    line-height: 1;
+  }
+}
+
+/* ---------- Aiemmin ostetut ja historian sirut ---------- */
 
 .chips {
   display: flex;
@@ -255,7 +340,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .chip {
   display: inline-flex;
   align-items: center;
-  gap: 0.2rem;
+  gap: 0.35rem;
   min-height: 40px;
   padding: 0.3rem 0.8rem;
   border: 1px solid var(--line);

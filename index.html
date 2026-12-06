@@ -32,37 +32,45 @@
     <p id="status" class="status" role="status" aria-live="polite"></p>
 
     <!-- Lista -->
-    <section id="view-list" class="view">
-      <form id="add-form" class="add" autocomplete="off">
-        <label for="new-item" class="visually-hidden">Uusi tuote</label>
-        <input id="new-item" name="name" type="text" maxlength="200" list="product-names" placeholder="Lisää tuote, esim. maito" enterkeyhint="done" required>
-        <datalist id="product-names"></datalist>
-        <button type="submit" class="primary">Lisää</button>
-      </form>
+    <section id="view-list" class="view list-layout">
+      <div class="list-top">
+        <form id="add-form" class="add" autocomplete="off">
+          <label for="new-item" class="visually-hidden">Uusi tuote</label>
+          <input id="new-item" name="name" type="text" maxlength="200" list="product-names" placeholder="Lisää tuote, esim. maito" enterkeyhint="done" required>
+          <datalist id="product-names"></datalist>
+          <button type="submit" class="primary">Lisää</button>
+        </form>
 
-      <div id="store-bar" class="store-bar">
-        <label for="store-select">🏪 Kauppa</label>
-        <select id="store-select"></select>
-      </div>
-      <button type="button" id="store-hint" class="link" hidden>🏪 Järjestä osastot oman kauppasi mukaan</button>
-
-      <div id="frequent" class="frequent" hidden>
-        <h2 class="section-title">Usein ostetut</h2>
-        <div id="frequent-chips" class="chips"></div>
-      </div>
-
-      <h2 class="section-title">Ostettavat <span id="todo-count" class="count"></span></h2>
-      <div id="todo-groups"></div>
-      <p id="empty" class="empty" hidden>Lista on tyhjä. Lisää tuote yllä tai napauta usein ostettua.</p>
-
-      <section id="done-section" aria-labelledby="done-heading" hidden>
-        <div class="section-row">
-          <h2 id="done-heading" class="section-title">Korissa <span id="done-count" class="count"></span></h2>
+        <div id="store-bar" class="store-bar">
+          <label for="store-select">🏪 Kauppa</label>
+          <select id="store-select"></select>
         </div>
-        <ul id="done-list" class="items done"></ul>
-        <button type="button" id="clear-done" class="primary wide">✅ Kauppareissu valmis</button>
-        <p class="hint">Ostetut tallentuvat historiaan, ja sovellus muistaa ne ensi kerralla.</p>
-      </section>
+        <button type="button" id="store-hint" class="link" hidden>🏪 Järjestä osastot oman kauppasi mukaan</button>
+      </div>
+
+      <aside id="frequent" class="frequent" aria-labelledby="frequent-title" hidden>
+        <h2 id="frequent-title" class="section-title">Aiemmin ostetut</h2>
+        <p class="hint">Napauta, niin tuote lisätään listalle.</p>
+        <label for="frequent-filter" class="visually-hidden">Hae aiemmin ostetuista</label>
+        <input id="frequent-filter" type="search" placeholder="Hae aiemmin ostetuista…" autocomplete="off">
+        <div id="frequent-chips" class="chips"></div>
+        <p id="frequent-none" class="hint" hidden>Ei osumia.</p>
+      </aside>
+
+      <div class="list-main">
+        <h2 class="section-title">Ostettavat <span id="todo-count" class="count"></span></h2>
+        <div id="todo-groups"></div>
+        <p id="empty" class="empty" hidden>Lista on tyhjä. Lisää tuote yllä tai napauta aiemmin ostettua.</p>
+
+        <section id="done-section" aria-labelledby="done-heading" hidden>
+          <div class="section-row">
+            <h2 id="done-heading" class="section-title">Korissa <span id="done-count" class="count"></span></h2>
+          </div>
+          <ul id="done-list" class="items done"></ul>
+          <button type="button" id="clear-done" class="primary wide">✅ Kauppareissu valmis</button>
+          <p class="hint">Ostetut tallentuvat historiaan, ja sovellus muistaa ne ensi kerralla.</p>
+        </section>
+      </div>
     </section>
 
     <!-- Historia -->
