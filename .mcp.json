@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "supabase-kauppalista": {
+      "type": "http",
+      "url": "https://mcp.supabase.com/mcp?project_ref=bwlymjzograuoxloeuts"
+    }
+  }
+}
