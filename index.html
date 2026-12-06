@@ -2,22 +2,175 @@
 <html lang="fi">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Kauppalista</title>
-  <style>
-    body {
-      margin: 0;
-      font-family: system-ui, sans-serif;
-    }
-    h1 {
-      margin: 0;
-      padding: 1rem;
-      text-align: center;
-      font-size: 4rem;
-    }
-  </style>
+  <meta name="description" content="Perheen yhteinen kauppalista">
+  <meta name="theme-color" content="#2e7d32">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Kauppalista">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <h1>Kauppalista</h1>
+  <header class="top">
+    <div class="top-row">
+      <h1>🛒 Kauppalista</h1>
+      <div class="top-actions">
+        <button type="button" id="lang-toggle" class="ghost lang-toggle" lang="en" aria-label="In English">EN</button>
+        <button type="button" id="share-open" class="ghost" aria-haspopup="dialog">Jaa lista</button>
+      </div>
+    </div>
+    <nav class="tabs" aria-label="Näkymät">
+      <button type="button" class="tab" data-view="list" aria-current="page"><span class="tab-icon emoji" aria-hidden="true">📝</span><span>Lista</span></button>
+      <button type="button" class="tab" data-view="history"><span class="tab-icon emoji" aria-hidden="true">🧾</span><span>Historia</span></button>
+      <button type="button" class="tab" data-view="depts"><span class="tab-icon emoji" aria-hidden="true">🗂️</span><span>Osastot</span></button>
+      <button type="button" class="tab" data-view="stores"><span class="tab-icon emoji" aria-hidden="true">🏪</span><span>Kaupat</span></button>
+    </nav>
+  </header>
+
+  <main>
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+
+    <!-- Lista -->
+    <section id="view-list" class="view list-layout">
+      <div class="list-top">
+        <form id="add-form" class="add" autocomplete="off">
+          <label for="new-item" class="visually-hidden">Uusi tuote</label>
+          <input id="new-item" name="name" type="text" maxlength="200" list="product-names" placeholder="Lisää tuote, esim. maito" enterkeyhint="done" required>
+          <datalist id="product-names"></datalist>
+          <button type="submit" class="primary">Lisää</button>
+        </form>
+        <div class="store-bar" hidden>
+          <label for="store-select">🏪 Kauppa</label>
+          <select id="store-select"></select>
+        </div>
+        <button type="button" id="store-hint" class="link">🏪 Järjestä osastot oman kauppasi mukaan</button>
+      </div>
+
+      <aside id="frequent" class="frequent" aria-labelledby="frequent-title" hidden>
+        <h2 id="frequent-title" class="section-title">Aiemmin ostetut</h2>
+        <p class="hint">Napauta, niin tuote lisätään listalle.</p>
+        <label for="frequent-filter" class="visually-hidden">Hae aiemmin ostetuista</label>
+        <input id="frequent-filter" type="search" placeholder="Hae aiemmin ostetuista…" autocomplete="off">
+        <div id="frequent-chips" class="chips"></div>
+        <p id="frequent-none" class="hint" hidden>Ei osumia.</p>
+      </aside>
+
+      <div class="list-main">
+        <h2 class="section-title">Ostettavat <span id="todo-count" class="count"></span></h2>
+        <div id="todo-groups"></div>
+        <p id="empty" class="empty" hidden>Lista on tyhjä. Lisää tuote yllä tai napauta aiemmin ostettua.</p>
+
+        <section id="done-section" aria-labelledby="done-heading" hidden>
+          <h2 id="done-heading" class="section-title">Korissa <span id="done-count" class="count"></span></h2>
+          <ul id="done-list" class="items done"></ul>
+          <button type="button" id="clear-done" class="primary wide">✅ Kauppareissu valmis</button>
+          <p class="hint">Ostetut tallentuvat historiaan, ja sovellus muistaa ne ensi kerralla.</p>
+        </section>
+      </div>
+    </section>
+
+    <!-- Historia -->
+    <section id="view-history" class="view" hidden>
+      <h2 class="section-title">Kauppareissut</h2>
+      <div id="trips"></div>
+      <p id="trips-empty" class="empty" hidden>Ei vielä kauppareissuja. Kun merkitset tuotteet ostetuiksi ja painat "Kauppareissu valmis", reissu tallentuu tänne.</p>
+
+      <details class="box">
+        <summary>Muistetut tuotteet <span id="products-count" class="count"></span></summary>
+        <p class="hint">Sovellus ehdottaa näitä kirjoittaessasi ja muistaa niiden osastot. Poista tuote, jos et halua sitä ehdotuksiin.</p>
+        <ul id="products" class="items compact"></ul>
+      </details>
+    </section>
+
+    <!-- Osastot -->
+    <section id="view-depts" class="view" hidden>
+      <h2 class="section-title">Osastot</h2>
+      <p class="hint">Lisää, nimeä ja poista osastoja. Vedä riviä asettaaksesi oletusjärjestyksen (puhelimessa paina hetki ja vedä). Kaupoille voit tallentaa oman järjestyksen Kaupat-välilehdellä.</p>
+      <ol id="depts" class="items order"></ol>
+      <button type="button" id="dept-new" class="primary wide">➕ Uusi osasto</button>
+
+      <form id="dept-editor" class="box editor" hidden>
+        <h2 id="dept-editor-title">Uusi osasto</h2>
+        <label for="dept-name">Osaston nimi</label>
+        <input id="dept-name" type="text" maxlength="60" placeholder="esim. Kasvisproteiinit" required>
+        <label for="dept-emoji">Emoji</label>
+        <div class="emoji-row">
+          <input id="dept-emoji" type="text" maxlength="16" placeholder="🛒" autocomplete="off">
+          <span id="dept-emoji-preview" class="emoji emoji-preview" aria-hidden="true">🛒</span>
+        </div>
+        <div id="dept-emoji-picker" class="emoji-picker" role="group" aria-label="Valitse emoji"></div>
+        <div class="actions end">
+          <button type="button" id="dept-cancel" class="ghost">Peruuta</button>
+          <button type="submit" class="primary">Tallenna</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Kaupat -->
+    <section id="view-stores" class="view" hidden>
+      <h2 class="section-title">Kaupat</h2>
+      <p class="hint">Osastot ovat eri kaupoissa eri järjestyksessä. Tallenna kaupoille oma osastojärjestys, niin lista näkyy siinä järjestyksessä kuin kuljet kaupassa.</p>
+      <ul id="stores" class="items"></ul>
+      <button type="button" id="store-new" class="primary wide">➕ Uusi kauppa</button>
+
+      <form id="store-editor" class="box editor" hidden>
+        <h2 id="store-editor-title">Uusi kauppa</h2>
+        <label for="store-name">Kaupan nimi</label>
+        <input id="store-name" type="text" maxlength="80" placeholder="esim. Prisma Kaleva" required>
+        <p class="hint">Vedä osastot siihen järjestykseen, jossa kuljet kaupassa (puhelimessa paina hetki ja vedä).</p>
+        <ol id="store-depts" class="items order"></ol>
+        <div class="actions end">
+          <button type="button" id="store-cancel" class="ghost">Peruuta</button>
+          <button type="submit" class="primary">Tallenna</button>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <!-- Osaston vaihto -->
+  <dialog id="dept-dialog" aria-labelledby="dept-title">
+    <form method="dialog" class="dialog-body">
+      <h2 id="dept-title">Vaihda osasto</h2>
+      <p>Valitse osasto. Sovellus muistaa valinnan ensi kerralla.</p>
+      <div id="dept-options" class="dept-grid"></div>
+      <div class="actions end">
+        <button value="new" class="ghost">➕ Uusi osasto…</button>
+        <button value="" class="ghost">Peruuta</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Jakaminen -->
+  <dialog id="share-dialog" aria-labelledby="share-title">
+    <form method="dialog" class="dialog-body">
+      <h2 id="share-title">Jaa lista perheelle</h2>
+      <p>Kaikki, joilla on tämä linkki, näkevät ja muokkaavat samaa listaa, historiaa ja kauppoja. Jaa se vain perheelle.</p>
+      <label for="share-link">Listan linkki</label>
+      <input id="share-link" type="text" readonly>
+      <div class="actions">
+        <button type="button" id="share-native" class="primary" hidden>Jaa…</button>
+        <button type="button" id="share-copy" class="primary">Kopioi linkki</button>
+      </div>
+      <details class="join">
+        <summary>Avaa toinen lista</summary>
+        <label for="join-input">Liitä toisen listan linkki tai koodi</label>
+        <input id="join-input" type="text" placeholder="https://…#lista=…">
+        <button type="button" id="join-button" class="ghost">Avaa lista</button>
+      </details>
+      <div class="actions end">
+        <button value="close" class="ghost">Sulje</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="config.js"></script>
+  <script src="i18n.js"></script>
+  <script src="catalog.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>

@@ -1,0 +1,501 @@
+/* Kauppalista: puhelin ensin, leveällä näytöllä aiemmin ostetut oikealla. */
+
+:root {
+  --bg: #f4f6f3;
+  --surface: #ffffff;
+  --surface-2: #eef2ec;
+  --text: #1b1f1a;
+  --muted: #5f6b5c;
+  --line: #d8dfd4;
+  --accent: #2e7d32;
+  --accent-text: #ffffff;
+  --accent-soft: #e3f1e3;
+  --danger: #b3261e;
+  --radius: 12px;
+  --page-w: 1100px;
+  --header-h: 110px;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #121512;
+    --surface: #1c211b;
+    --surface-2: #252b24;
+    --text: #e8ede6;
+    --muted: #a3ae9f;
+    --line: #333b31;
+    --accent: #66bb6a;
+    --accent-text: #0b1f0c;
+    --accent-soft: #23361f;
+    --danger: #f2b8b5;
+  }
+}
+
+* { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 1.05rem;
+  line-height: 1.4;
+}
+
+button, input, select { font: inherit; color: inherit; }
+
+[hidden] { display: none !important; }
+
+.emoji {
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  font-style: normal;
+  line-height: 1;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ---------- Yläpalkki ja välilehdet ---------- */
+
+.top {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--accent);
+  color: var(--accent-text);
+  padding: env(safe-area-inset-top) max(1rem, env(safe-area-inset-right)) 0 max(1rem, env(safe-area-inset-left));
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.15);
+}
+
+.top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  max-width: var(--page-w);
+  margin: 0 auto;
+  padding-top: 0.6rem;
+}
+
+.top h1 {
+  margin: 0;
+  min-width: 0;
+  font-size: 1.4rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.top-actions { flex: none; display: flex; align-items: center; gap: 0.5rem; }
+
+.top .ghost {
+  min-height: 40px;
+  border-color: color-mix(in srgb, var(--accent-text) 55%, transparent);
+  color: var(--accent-text);
+  white-space: nowrap;
+}
+
+.lang-toggle { min-width: 2.75rem; font-weight: 700; }
+
+.tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  max-width: var(--page-w);
+  margin: 0.4rem auto 0;
+}
+
+.tab {
+  min-height: 44px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--accent-text);
+  opacity: 0.85;
+  padding: 0.4rem 0.25rem;
+}
+
+.tab .tab-icon { margin-right: 0.3rem; }
+
+.tab[aria-current="page"] {
+  opacity: 1;
+  font-weight: 700;
+  border-bottom-color: var(--accent-text);
+}
+
+@media (max-width: 520px) {
+  .top h1 { font-size: 1.15rem; }
+  .top-actions { gap: 0.35rem; }
+  .top-actions .ghost { padding: 0.4rem 0.65rem; }
+  .tab { display: flex; flex-direction: column; align-items: center; gap: 0.1rem; font-size: 0.8rem; padding: 0.3rem 0.1rem; }
+  .tab .tab-icon { margin: 0; font-size: 1.15rem; }
+}
+
+/* ---------- Sivu ---------- */
+
+main {
+  max-width: var(--page-w);
+  margin: 0 auto;
+  padding: 0.75rem max(1rem, env(safe-area-inset-right)) calc(2rem + env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+}
+
+.status {
+  min-height: 1.4em;
+  margin: 0 0 0.5rem;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.status.error { color: var(--danger); }
+
+.section-title {
+  margin: 1.25rem 0 0.5rem;
+  font-size: 1rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.count { color: var(--muted); font-weight: 400; }
+
+.hint { margin: 0.25rem 0 0.75rem; color: var(--muted); font-size: 0.9rem; }
+
+.empty {
+  padding: 1.5rem 1rem;
+  text-align: center;
+  color: var(--muted);
+  border: 2px dashed var(--line);
+  border-radius: var(--radius);
+}
+
+/* ---------- Painikkeet ja kentät ---------- */
+
+button {
+  min-height: 48px;
+  padding: 0.5rem 1rem;
+  border-radius: var(--radius);
+  border: 1px solid transparent;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+button:disabled { opacity: 0.35; cursor: default; }
+
+.primary { background: var(--accent); color: var(--accent-text); font-weight: 600; }
+.primary:hover:not(:disabled) { filter: brightness(1.08); }
+
+.ghost { background: transparent; border-color: var(--line); color: var(--text); }
+.ghost:hover:not(:disabled) { background: var(--surface-2); }
+.ghost.small { min-height: 40px; padding: 0.3rem 0.8rem; font-size: 0.95rem; }
+.danger { color: var(--danger); }
+
+.wide { width: 100%; margin-top: 0.75rem; }
+
+.link {
+  min-height: 44px;
+  padding: 0.25rem 0;
+  background: none;
+  color: var(--accent);
+  font-weight: 600;
+  text-align: left;
+}
+
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+input[type="text"], input[type="search"], select {
+  width: 100%;
+  min-height: 48px;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+label { display: block; margin: 0.75rem 0 0.3rem; font-weight: 600; }
+
+.add { display: flex; gap: 0.5rem; }
+.add input { flex: 1; min-width: 0; }
+
+.store-bar { display: flex; align-items: center; gap: 0.6rem; margin-top: 0.6rem; }
+.store-bar label { margin: 0; white-space: nowrap; }
+
+.actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
+.actions.end { justify-content: flex-end; }
+
+/* ---------- Rivit ---------- */
+
+.items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.items li {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 56px;
+  padding: 0 0.25rem 0 0;
+  border-top: 1px solid var(--line);
+}
+
+.items li:first-child { border-top: 0; }
+
+.row-label {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0.5rem 0.25rem 0.5rem 0.75rem;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.row-label .emoji { flex: none; font-size: 1.4rem; width: 1.75rem; text-align: center; }
+.row-label .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+
+.row-label input[type="checkbox"] {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.meta { color: var(--muted); font-size: 0.85rem; margin-left: 0.4rem; white-space: nowrap; }
+.meta.block { display: block; margin: 0.15rem 0 0; white-space: normal; }
+
+.icon {
+  flex: none;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.3rem;
+}
+
+.icon:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
+.icon.remove:hover:not(:disabled) { color: var(--danger); }
+.icon-spacer { flex: none; width: 44px; }
+
+.done .name { text-decoration: line-through; color: var(--muted); }
+
+.group { margin-bottom: 0.9rem; }
+.group-title { margin: 0.25rem 0 0.4rem; font-size: 1rem; }
+.group-title .emoji { font-size: 1.15rem; }
+
+@keyframes flash { from { background: var(--accent-soft); } to { background: transparent; } }
+.items li.flash { animation: flash 1.2s ease-out; }
+
+/* ---------- Aiemmin ostetut ---------- */
+
+.frequent {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 0.25rem 0.9rem 0.9rem;
+  margin-top: 0.75rem;
+}
+
+.frequent .section-title { margin-top: 0.75rem; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.6rem; }
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 40px;
+  padding: 0.25rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-2);
+  font-size: 0.95rem;
+}
+
+.chip:hover:not(.static) { border-color: var(--accent); }
+.chip .emoji { font-size: 1.1rem; }
+.chip-meta { color: var(--accent); font-weight: 700; }
+.chip.on-list { background: var(--accent-soft); border-color: var(--accent); }
+.chip.static { cursor: default; min-height: 34px; }
+
+/* Puhelimessa aiemmin ostetut ovat yhdellä vieritettävällä rivillä. */
+@media (max-width: 899px) {
+  .frequent .chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    padding-bottom: 0.3rem;
+    -webkit-overflow-scrolling: touch;
+  }
+  .frequent .chip { flex: none; }
+}
+
+/* Leveällä näytöllä aiemmin ostetut oikealla ja tarttuvat paikalleen. */
+@media (min-width: 900px) {
+  .list-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 320px;
+    grid-template-rows: auto 1fr;
+    grid-template-areas: "top side" "main side";
+    column-gap: 1.5rem;
+    align-items: start;
+  }
+  .list-top { grid-area: top; }
+  .list-main { grid-area: main; }
+  .frequent {
+    grid-area: side;
+    position: sticky;
+    top: calc(var(--header-h) + 0.75rem);
+    max-height: calc(100vh - var(--header-h) - 4rem);
+    overflow-y: auto;
+    margin-top: 0;
+  }
+}
+
+/* ---------- Historia ---------- */
+
+.box {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 0.75rem 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.box summary { cursor: pointer; font-weight: 600; min-height: 32px; }
+
+.trip summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.5rem; }
+.trip-preview { flex-basis: 100%; font-size: 1.1rem; letter-spacing: 0.1em; font-weight: 400; }
+
+.compact li { min-height: 48px; }
+
+/* ---------- Osastot ja kaupat ---------- */
+
+.order { overflow: visible; }
+
+.order li {
+  position: relative;
+  background: var(--surface);
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.order li:first-child { border-top-left-radius: var(--radius); border-top-right-radius: var(--radius); }
+.order li:last-child { border-bottom-left-radius: var(--radius); border-bottom-right-radius: var(--radius); }
+.order li button { cursor: pointer; }
+.order .row-label { padding-left: 0; cursor: inherit; }
+
+.drag-handle {
+  flex: none;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  color: var(--muted);
+  font-size: 1.3rem;
+  touch-action: none;
+}
+
+.position {
+  flex: none;
+  min-width: 1.5rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+  text-align: right;
+}
+
+.order li.pressing { transform: scale(0.985); transition: transform 260ms ease; background: var(--surface-2); }
+.sorting, .sorting li { cursor: grabbing; }
+.sorting li:not(.dragging) { transition: transform 160ms ease; }
+
+.order li.dragging {
+  z-index: 3;
+  border-radius: var(--radius);
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.22), 0 0 0 2px var(--accent);
+  transition: none;
+}
+
+/* Kapealla näytöllä järjestetään raahaamalla; nuolet tulevat esiin näppäimistöllä. */
+@media (max-width: 759px) {
+  .order li:not(:focus-within) .kb-only {
+    position: absolute;
+    width: 1px;
+    min-height: 0;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .order .position { display: none; }
+}
+
+.editor { margin-top: 1rem; }
+.editor h2 { margin: 0.25rem 0 0.5rem; font-size: 1.15rem; }
+
+.emoji-row { display: flex; align-items: center; gap: 0.75rem; }
+.emoji-row input { max-width: 8rem; text-align: center; }
+.emoji-preview { font-size: 2rem; }
+
+.emoji-picker { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.6rem; }
+
+.emoji-choice {
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  background: var(--surface-2);
+  font-size: 1.35rem;
+}
+
+.emoji-choice:hover { background: var(--accent-soft); }
+
+/* ---------- Ikkunat ---------- */
+
+dialog {
+  width: min(32rem, calc(100vw - 2rem));
+  max-height: calc(100vh - 2rem);
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 10px 40px rgb(0 0 0 / 0.3);
+}
+
+dialog::backdrop { background: rgb(0 0 0 / 0.45); }
+
+.dialog-body { padding: 1.25rem; }
+.dialog-body h2 { margin: 0 0 0.5rem; font-size: 1.2rem; }
+
+.dept-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 0.4rem; }
+
+.dept-option {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  text-align: left;
+  background: var(--surface-2);
+}
+
+.dept-option.current { background: var(--accent-soft); border-color: var(--accent); font-weight: 600; }
+
+.join { margin-top: 1.25rem; }
+.join summary { cursor: pointer; font-weight: 600; min-height: 32px; }
+.join button { margin-top: 0.5rem; }
