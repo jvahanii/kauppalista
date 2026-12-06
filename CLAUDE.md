@@ -30,6 +30,10 @@ A list is identified by `p_code`, a long random string (at least 16 characters) 
 
 The app reaches the database with the publishable key alone, through these functions only: `POST {url}/rest/v1/rpc/<name>`, sending the key in the `apikey` header, and `Authorization: Bearer <key>` only if the key starts with `eyJ`.
 
+## Publishing: Vercel, already set up
+
+Vercel publishes the site automatically from `main`: every push to `main` deploys it. Do not set up GitHub Pages or any other hosting, and do not ask the user about publishing. To check a deploy, read the Vercel commit status on GitHub (`gh api repos/<owner>/<repo>/commits/<sha>/statuses`).
+
 ## Rehearsals and returning to the starting point
 
 All work, rehearsals included, happens on `main` and is pushed to GitHub as usual, so intermediate and final results are really online. There is no separate rehearsal branch. The tag `demo-start` marks the starting point of the demo; never move or delete it unless the user asks.
@@ -38,5 +42,5 @@ Only when the user asks to return to the starting point:
 
 1. If the user wants to keep the rehearsal result online, first save it as a tag: `git push origin main:refs/tags/harjoitus-<n>` (the next free number).
 2. Reset the working copy: `git reset --hard demo-start`, then `git clean -fd`.
-3. Bring GitHub back in step: `git push --force-with-lease origin main`. This is safe because the user is the only one using this repository. If the site is published from `main`, the published version also returns to the starting point at its next publish.
+3. Bring GitHub back in step: `git push --force-with-lease origin main`. This is safe because the user is the only one using this repository. Vercel then publishes the starting point from `main`, so the published site also returns to the starting point.
 4. Git does not reset the database. Drop what the rehearsal created in Supabase (tables and functions) and remove its entries from the migration history, so the same migration names can be run again in the demo. Then check that nothing is left.
