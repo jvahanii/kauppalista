@@ -32,6 +32,10 @@ A list is identified by `p_code`, a long random string (at least 16 characters) 
 
 The app reaches the database with the publishable key alone, through these functions only: `POST {url}/rest/v1/rpc/<name>`, sending the key in the `apikey` header, and `Authorization: Bearer <key>` only if the key starts with `eyJ`.
 
+## Dev server: always running
+
+The dev server is defined in `.claude/launch.json` (name `kauppalista`, a static server on http://127.0.0.1:8123). At the start of every session, before anything else, start it with `preview_start` (name `kauppalista`) so the app is open in the browser pane, without asking the user. If it is already running, reuse it. Keep it running for the whole session.
+
 ## Publishing: Vercel, already set up
 
 Vercel publishes the site automatically from `main`: every push to `main` deploys it. Do not set up GitHub Pages or any other hosting, and do not ask the user about publishing. To check a deploy, read the Vercel commit status on GitHub (`gh api repos/<owner>/<repo>/commits/<sha>/statuses`).
