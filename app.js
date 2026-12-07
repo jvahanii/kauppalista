@@ -121,6 +121,20 @@
   const deptName = (d) => d.name || t('dept')[d.preset] || d.preset || '?';
   const deptById = (id) => state.departments.find((d) => d.id === id);
   const activeNames = () => new Set(state.items.filter((i) => !i.done).map((i) => i.name.toLowerCase()));
+  const deptEmoji = (id) => Products.departmentEmoji(deptById(id));
+  const itemEmoji = (name, departmentId) => Products.emojiFor(name) || deptEmoji(departmentId);
+  const emojiSpan = (emoji) => el('span', { class: 'emoji', 'aria-hidden': 'true', text: emoji });
+
+  // The department for a new item: where the family put it last time, otherwise a guess from its name.
+  function guessDepartment(name) {
+    const key = name.trim().toLowerCase();
+    if (!key) return null;
+    const known = state.history.find((h) => h.name.toLowerCase() === key);
+    if (known && deptById(known.department_id)) return known.department_id;
+    const preset = Products.guessPreset(name);
+    const d = preset && state.departments.find((x) => x.preset === preset);
+    return d ? d.id : null;
+  }
 
   // Departments in walking order: the store's saved order first, then any department it does not know yet.
   function orderedDepartments(storeId) {
@@ -238,8 +252,8 @@
 
   function fillDeptSelect(select, value) {
     select.replaceChildren(
-      el('option', { value: '', text: `— ${t('other')} —` }),
-      ...orderedDepartments(state.storeId).map((d) => el('option', { value: d.id, text: deptName(d) })),
+      el('option', { value: '', text: `${Products.departmentEmoji(null)} ${t('other')}` }),
+      ...orderedDepartments(state.storeId).map((d) => el('option', { value: d.id, text: `${Products.departmentEmoji(d)} ${deptName(d)}` })),
     );
     select.value = deptById(value) ? value : '';
   }
@@ -273,7 +287,9 @@
       group.items.sort((a, b) => Number(a.done) - Number(b.done) || a.created_at.localeCompare(b.created_at));
       const bought = group.items.filter((i) => i.done).length;
       sections.push(el('section', { class: `group${group.other ? ' other' : ''}${bought === group.items.length ? ' all-done' : ''}` },
-        el('h2', {}, el('span', { text: group.name }), el('span', { class: 'count', text: `${bought}/${group.items.length}` })),
+        el('h2', {},
+          el('span', { class: 'group-name' }, emojiSpan(deptEmoji(group.id)), group.name),
+          el('span', { class: 'count', text: `${bought}/${group.items.length}` })),
         el('ul', { class: 'items' }, group.items.map(renderItem)),
       ));
     }
@@ -285,6 +301,7 @@
     return el('li', { class: `item${item.done ? ' done' : ''}`, dataset: { id: item.id } },
       el('label', {},
         checkbox,
+        emojiSpan(itemEmoji(item.name, item.department_id)),
         el('span', { class: 'name', text: item.name }),
         item.qty ? el('span', { class: 'qty', text: item.qty }) : null,
       ),
@@ -313,11 +330,12 @@
       const meta = [h.qty, dept ? deptName(dept) : t('other'), isOn ? t('onList') : t('times', h.times)].filter(Boolean).join(' · ');
       return el('li', { class: isOn ? 'on-list' : '' },
         el('button', { type: 'button', class: 'hist-add', onclick: () => addFromHistory(h) },
-          el('span', { class: 'hist-plus', html: isOn ? ICON.check : ICON.plus }),
+          emojiSpan(itemEmoji(h.name, h.department_id)),
           el('span', { class: 'hist-text' },
             el('span', { class: 'hist-name', text: h.name }),
             el('span', { class: 'hist-meta', text: meta }),
           ),
+          el('span', { class: 'hist-plus', html: isOn ? ICON.check : ICON.plus }),
         ),
         el('button', { type: 'button', class: 'icon-btn forget', 'aria-label': t('forget', h.name), html: ICON.close, onclick: () => forgetHistory(h) }),
       );
@@ -352,7 +370,7 @@
   }
 
   async function addFromHistory(h) {
-    const dept = deptById(h.department_id) ? h.department_id : null;
+    const dept = deptById(h.department_id) ? h.department_id : guessDepartment(h.name);
     await addItem(h.name, h.qty, dept);
   }
 
@@ -450,6 +468,7 @@
       return el('li', { dataset: { id: d.id } },
         el('button', { type: 'button', class: 'icon-btn drag-handle', 'aria-label': t('dragHandle', name), html: ICON.grip }),
         el('span', { class: 'num', text: `${index + 1}.` }),
+        emojiSpan(Products.departmentEmoji(d)),
         el('span', { class: 'label', text: name }),
         el('button', { type: 'button', class: 'icon-btn', 'aria-label': t('rename', name), html: ICON.edit, onclick: () => renameDepartment(d) }),
         el('button', { type: 'button', class: 'icon-btn danger', 'aria-label': t('remove', name), html: ICON.trash, onclick: () => removeDepartment(d) }),
@@ -651,7 +670,8 @@
         el('span', { class: 'when', text: format.format(new Date(a.created_at)) }),
         el('span', { class: 'muted small', text: `${a.store_name || t('noStore')} · ${t('itemCount', a.items.length)}` }),
       ),
-      el('ul', {}, a.items.map((i) => el('li', {}, i.name, i.qty ? el('span', { class: 'qty', text: i.qty }) : null))),
+      el('ul', {}, a.items.map((i) => el('li', {},
+        emojiSpan(itemEmoji(i.name, i.department_id)), i.name, i.qty ? el('span', { class: 'qty', text: i.qty }) : null))),
       el('div', { class: 'row' },
         el('button', { type: 'button', class: 'btn primary', onclick: () => restoreArchive(a) },
           el('span', { html: ICON.plus }), t('addAllToList')),
@@ -671,7 +691,7 @@
     }
     await mutate(async () => {
       for (const i of toAdd) {
-        await rpc('add_item', { p_name: i.name, p_qty: i.qty, p_department_id: deptById(i.department_id) ? i.department_id : null });
+        await rpc('add_item', { p_name: i.name, p_qty: i.qty, p_department_id: deptById(i.department_id) ? i.department_id : guessDepartment(i.name) });
       }
       await Promise.all([loadItems(), loadHistory()]);
       renderMain();
@@ -725,26 +745,47 @@
     let deptTouched = false;
     const nameInput = $('#addName');
 
+    // While typing, the department follows the name until the user picks one by hand.
+    const showGuess = () => {
+      const guess = guessDepartment(nameInput.value);
+      $('#addDept').value = guess || '';
+      $('#addDept').classList.toggle('guessed', Boolean(guess));
+      $('#addEmoji').textContent = nameInput.value.trim() ? itemEmoji(nameInput.value, guess) : '🛒';
+    };
     nameInput.addEventListener('input', () => {
       const match = state.history.find((h) => h.name.toLowerCase() === nameInput.value.trim().toLowerCase());
-      if (match && !deptTouched) $('#addDept').value = deptById(match.department_id) ? match.department_id : '';
+      if (!deptTouched) showGuess();
+      else $('#addEmoji').textContent = nameInput.value.trim() ? itemEmoji(nameInput.value, $('#addDept').value) : '🛒';
       if (match && !$('#addQty').value) $('#addQty').placeholder = match.qty || t('qtyPlaceholder');
       else if (!match) $('#addQty').placeholder = t('qtyPlaceholder');
     });
-    $('#addDept').addEventListener('change', () => { deptTouched = true; });
+    $('#addDept').addEventListener('change', () => {
+      deptTouched = true;
+      $('#addDept').classList.remove('guessed');
+      if (nameInput.value.trim()) $('#addEmoji').textContent = itemEmoji(nameInput.value, $('#addDept').value);
+    });
     $('#addForm').addEventListener('submit', async (event) => {
       event.preventDefault();
       const name = nameInput.value;
       const qty = $('#addQty').value.trim();
-      const added = await addItem(name, qty, $('#addDept').value);
+      const dept = deptTouched ? $('#addDept').value : guessDepartment(name);
+      const added = await addItem(name, qty, dept);
       if (added) {
         nameInput.value = '';
         $('#addQty').value = '';
         $('#addQty').placeholder = t('qtyPlaceholder');
-        $('#addDept').value = '';
         deptTouched = false;
+        showGuess();
       }
       nameInput.focus();
+    });
+
+    let editDeptTouched = false;
+    $('#editDialog').addEventListener('close', () => { editDeptTouched = false; });
+    $('#editDept').addEventListener('change', () => { editDeptTouched = true; });
+    $('#editName').addEventListener('input', () => {
+      const guess = editDeptTouched ? null : guessDepartment($('#editName').value);
+      if (guess) $('#editDept').value = guess;
     });
 
     $('#storeSelect').addEventListener('change', (e) => { setStore(e.target.value); renderMain(); });

@@ -49,8 +49,11 @@
   <main class="layout" data-view="list">
     <section class="pane list-pane" id="listPane" role="tabpanel" aria-labelledby="tabList">
       <form class="add-form" id="addForm" autocomplete="off">
-        <input id="addName" class="add-name" type="text" required maxlength="100" enterkeyhint="done" list="historyNames"
-               data-i18n-placeholder="addPlaceholder" data-i18n-aria="addPlaceholder" placeholder="Lisää ostos…">
+        <div class="add-name-wrap">
+          <span id="addEmoji" class="add-emoji" aria-hidden="true">🛒</span>
+          <input id="addName" class="add-name" type="text" required maxlength="100" enterkeyhint="done" list="historyNames"
+                 data-i18n-placeholder="addPlaceholder" data-i18n-aria="addPlaceholder" placeholder="Lisää ostos…">
+        </div>
         <input id="addQty" class="add-qty" type="text" maxlength="30" enterkeyhint="done"
                data-i18n-placeholder="qtyPlaceholder" data-i18n-aria="qty" placeholder="Määrä">
         <select id="addDept" class="add-dept" data-i18n-aria="department"></select>
@@ -165,6 +168,7 @@
 
   <script src="config.js"></script>
   <script src="i18n.js"></script>
+  <script src="products.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

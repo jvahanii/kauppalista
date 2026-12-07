@@ -161,7 +161,34 @@ input:focus-visible, select:focus-visible, button:focus-visible {
   grid-template-columns: minmax(0, 1fr) 6.5rem minmax(0, 11rem) auto;
   gap: 0.5rem;
 }
-.add-name { font-size: 1.05rem; }
+.add-name-wrap { position: relative; min-width: 0; }
+.add-emoji {
+  position: absolute;
+  left: 0.65rem;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 1.3rem;
+  line-height: 1;
+  pointer-events: none;
+}
+.add-name { font-size: 1.05rem; width: 100%; padding-left: 2.6rem !important; }
+.add-dept.guessed { border-color: var(--accent); background: var(--accent-soft); }
+
+.emoji {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 1.6em;
+  font-size: 1.25rem;
+  line-height: 1;
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+}
+.group-name { display: inline-flex; align-items: center; gap: 0.35rem; }
+.group h2 .emoji { font-size: 1.05rem; width: auto; }
+.item.done .emoji { filter: grayscale(1); opacity: 0.5; }
+.archive li { display: flex; align-items: center; gap: 0.25rem; }
+.archive li .emoji { font-size: 1.1rem; }
+.sortable li .emoji { font-size: 1.15rem; }
 .add-name::-webkit-calendar-picker-indicator { display: none !important; }
 
 .list-head { display: flex; justify-content: flex-end; min-height: 1.5rem; margin: 0.5rem 0 0; font-size: 0.875rem; }
