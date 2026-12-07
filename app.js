@@ -199,10 +199,10 @@
     create_household: ['p_name', 'p_member'],
   };
   const SECRET_FIELDS = {
-    get_items: ['name', 'qty'],
-    get_departments: ['name'],
+    get_items: ['name', 'qty', 'department'],
+    get_departments: ['name', 'preset'],
     get_stores: ['name'],
-    get_history: ['name', 'qty'],
+    get_history: ['name', 'qty', 'department'],
     get_household: ['name'],
     get_members: ['name'],
   };
@@ -210,8 +210,15 @@
   async function openRows(name, keys, rows) {
     if (!Array.isArray(rows)) return rows;
     const fields = SECRET_FIELDS[name];
+    // An item's department is stored encrypted too; here it becomes department_id again.
+    const openDepartment = async (row) => {
+      if (!('department' in row)) return;
+      row.department_id = (await decryptText(keys, row.department)) || null;
+      delete row.department;
+    };
     const openRow = async (row) => {
-      for (const f of fields) row[f] = await decryptText(keys, row[f]);
+      for (const f of fields) if (f !== 'department') row[f] = await decryptText(keys, row[f]);
+      await openDepartment(row);
       return row;
     };
     if (fields) await Promise.all(rows.map(openRow));
@@ -221,6 +228,7 @@
         await Promise.all(a.items.map(async (i) => {
           i.name = await decryptText(keys, i.name);
           i.qty = await decryptText(keys, i.qty);
+          await openDepartment(i);
         }));
       }));
     }
@@ -254,6 +262,11 @@
       const value = body[key] === null || body[key] === undefined ? '' : String(body[key]).trim().slice(0, LIMITS[key] || 60);
       body[key] = await encryptText(keys, value);
     }
+    if ('p_department_id' in body) { // which department an item is in is hidden too
+      body.p_department = await encryptText(keys, body.p_department_id || '');
+      delete body.p_department_id;
+    }
+    if (Array.isArray(body.p_presets)) body.p_presets = await Promise.all(body.p_presets.map((x) => encryptText(keys, x)));
     const result = await callDatabase(name, body);
     if (forOpen && forCode !== code) throw Object.assign(new Error('stale'), { stale: true });
     return openRows(name, keys, result);
@@ -441,8 +454,15 @@
     return changed;
   }
 
+  const PRESETS = ['produce', 'bread', 'meat', 'dairy', 'frozen', 'dry', 'drinks', 'snacks', 'household', 'hygiene'];
+
   async function loadDepartments(since) {
-    const [departments, stores] = await Promise.all([rpc('get_departments'), rpc('get_stores')]);
+    let [departments, stores] = await Promise.all([rpc('get_departments'), rpc('get_stores')]);
+    if (!departments.length && since === undefined) {
+      // A new household: its ready-made departments are created here, as their names are encrypted.
+      await rpc('seed_departments', { p_presets: PRESETS });
+      departments = await rpc('get_departments');
+    }
     if (outdated(since)) return false;
     stores.sort((a, b) => a.name.localeCompare(b.name, lang)); // names are encrypted, so sorted here
     const changed = JSON.stringify([departments, stores]) !== JSON.stringify([state.departments, state.stores]);
@@ -479,7 +499,26 @@
     return changed;
   }
 
+  // Households from before department information was hidden still have it in plain
+  // form: it is encrypted here and the plain values are removed from the database.
+  const sealed = new Set();
+  async function sealDepartments(c = code) {
+    if (sealed.has(c)) return;
+    if (await rpc('needs_sealing', {}, c)) {
+      const keys = await householdKeys(c);
+      const data = await rpc('export_departments', {}, c);
+      await rpc('seal_departments', {
+        p_data: {
+          departments: await Promise.all(data.departments.map(async (d) => ({ id: d.id, preset: await encryptText(keys, d.preset) }))),
+          items: await Promise.all(data.items.map(async (i) => ({ id: i.id, department: await encryptText(keys, i.department_id) }))),
+        },
+      }, c);
+    }
+    sealed.add(c);
+  }
+
   async function loadAll() {
+    await sealDepartments();
     await loadDepartments();
     await Promise.all([loadItems(), loadHistory()]);
     state.loaded = true;
@@ -1280,8 +1319,8 @@
     const mode = loginMode;
     $('#loginIntro').textContent = t(mode === 'name' ? 'loginIntroName' : 'loginIntro');
     $('#loginLinkField').hidden = mode === 'name';
-    $('#loginCreate').hidden = mode === 'name';
-    $('#loginSubmit').textContent = t(mode === 'name' ? 'continue' : 'loginJoin');
+    const hasLink = Boolean($('#loginLink').value.trim());
+    $('#loginSubmit').textContent = t(mode === 'name' ? 'continue' : hasLink ? 'loginJoin' : 'loginStart');
     $('#loginCancel').hidden = !loggedIn();
   }
 
@@ -1329,58 +1368,61 @@
         renderHouseholds();
         return;
       }
-      const link = linkIn($('#loginLink').value);
-      if (!link) {
-        loginError(t('joinInvalid'));
+      if (!$('#loginLink').value.trim()) {
+        // No secret link: the first sign-in starts a household of one's own.
+        const c = await newHousehold(t('firstHousehold'), name);
+        userName = name;
+        await enterApp(c);
+        toast(t('createdFirst', householdName(c)));
         return;
       }
-      let secret = link.secret;
-      if (link.legacy) {
-        // A link from before encryption: the household is encrypted now under a new secret.
-        secret = await encryptLegacy(link.secret).catch(() => null);
-        if (!secret) {
-          loginError(t('joinOldLink'));
-          return;
-        }
-      }
-      await joinWithName(secret, name);
+      const secret = await joinLink($('#loginLink').value, name);
       userName = name;
-      const isNew = !householdCodes.includes(secret);
-      if (isNew) householdCodes.push(secret);
       await enterApp(secret);
-      toast(t(isNew ? 'joinedNamed' : 'switched', householdName(secret)));
+      toast(t('joinedNamed', householdName(secret)));
     } catch (err) {
-      console.error(err);
-      loginError(err.notFound ? t('joinNotFound') : t('errorNetwork'));
+      if (!err.userMessage) console.error(err);
+      loginError(err.userMessage || t('errorNetwork'));
     } finally {
       loginBusy(false);
     }
   }
 
-  async function submitCreate(event) {
-    event.preventDefault();
-    const name = $('#loginName').value.trim();
-    const label = $('#loginHousehold').value.trim();
-    if (!name) {
-      $('#loginName').reportValidity();
-      return;
+  // Joins the household of a secret link under the given name and adds it to this device.
+  // Returns its secret; errors carry a message for the user.
+  async function joinLink(text, name) {
+    const fail = (key) => Object.assign(new Error(key), { userMessage: t(key) });
+    const link = linkIn(text);
+    if (!link) throw fail('joinInvalid');
+    let secret = link.secret;
+    if (link.legacy) {
+      // A link from before encryption: the household is encrypted now under a new secret.
+      secret = await encryptLegacy(link.secret).catch(() => null);
+      if (!secret) throw fail('joinOldLink');
     }
-    if (!label) {
-      $('#loginHousehold').reportValidity();
-      return;
-    }
-    loginBusy(true);
     try {
-      const c = await newHousehold(label, name);
-      userName = name;
-      $('#loginHousehold').value = '';
-      await enterApp(c);
-      toast(t('created', label));
+      await joinWithName(secret, name);
     } catch (err) {
-      console.error(err);
-      loginError(t('errorNetwork'));
-    } finally {
-      loginBusy(false);
+      throw err.notFound ? fail('joinNotFound') : err;
+    }
+    if (!householdCodes.includes(secret)) householdCodes.push(secret);
+    saveHouseholds();
+    await loadHouseholdName(secret).catch(() => {});
+    return secret;
+  }
+
+  // Signed in already: a new secret link only needs to be joined, no second login.
+  async function joinWhileSignedIn(text) {
+    try {
+      const secret = await joinLink(text, userName);
+      $('#householdsDialog').close();
+      if (secret !== code) await switchHousehold(secret);
+      toast(t('joinedNamed', householdName(secret)));
+      return true;
+    } catch (err) {
+      if (!err.userMessage) console.error(err);
+      toast(err.userMessage || t('errorNetwork'));
+      return false;
     }
   }
 
@@ -1392,6 +1434,10 @@
     if (!link) return false;
     if (loggedIn() && householdCodes.includes(link.secret)) {
       if (link.secret !== code) switchHousehold(link.secret).then(() => toast(t('switched', householdName())));
+      return true;
+    }
+    if (userName) {
+      joinWhileSignedIn(`${location.origin}${location.pathname}${hash}`);
       return true;
     }
     showLogin('join', `${location.origin}${location.pathname}${hash}`);
@@ -1508,11 +1554,14 @@
 
     $('#openHouseholds').addEventListener('click', openHouseholds);
     $('#newHouseholdForm').addEventListener('submit', createHousehold);
-    $('#joinOther').addEventListener('click', () => { $('#householdsDialog').close(); showLogin('join'); });
+    $('#joinForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (await joinWhileSignedIn($('#joinCode').value)) $('#joinCode').value = '';
+    });
     $('#logOut').addEventListener('click', logOut);
     $('#copyInviteLink').addEventListener('click', () => copyText(shareUrl()));
     $('#loginForm').addEventListener('submit', submitLogin);
-    $('#loginCreateForm').addEventListener('submit', submitCreate);
+    $('#loginLink').addEventListener('input', renderLogin);
     $('#loginCancel').addEventListener('click', hideLogin);
     $('#loginLang').addEventListener('click', () => $('#langToggle').click());
 
