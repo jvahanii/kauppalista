@@ -319,6 +319,7 @@
     $('#progress').textContent = total ? t('progress', done, total) : '';
     $('#listBadge').textContent = total - done || '';
     $('#doneActions').hidden = done === 0;
+    $('#finishTrip').hidden = done === 0;
 
     if (!state.loaded) {
       list.replaceChildren(el('p', { class: 'empty', text: t('loading') }));
@@ -329,21 +330,28 @@
       return;
     }
 
-    const groups = orderedDepartments(state.storeId).map((d) => ({ id: d.id, name: deptName(d), items: [] }));
-    const other = { id: '', name: t('other'), items: [], other: true };
-    const byId = new Map(groups.map((g) => [g.id, g]));
-    for (const item of state.items) (byId.get(item.department_id) || other).items.push(item);
+    // Items still to buy by department in walking order; bought items move to the end of the list.
+    const groups = orderedDepartments(state.storeId).map((d) => ({ id: d.id, name: deptName(d), emoji: Products.departmentEmoji(d), items: [] }));
+    const other = { id: '', name: t('other'), emoji: Products.departmentEmoji(null), items: [], kind: 'other' };
     groups.push(other);
+    const byId = new Map(groups.map((g) => [g.id, g]));
+    const walkIndex = (item) => groups.indexOf(byId.get(item.department_id) || other);
+    const byAdded = (a, b) => a.created_at.localeCompare(b.created_at);
+    for (const item of state.items) if (!item.done) (byId.get(item.department_id) || other).items.push(item);
+    const bought = {
+      name: t('bought'), emoji: '✅', kind: 'bought',
+      items: state.items.filter((i) => i.done).sort((a, b) => walkIndex(a) - walkIndex(b) || byAdded(a, b)),
+    };
+    groups.push(bought);
 
     const sections = [];
     for (const group of groups) {
       if (!group.items.length) continue;
-      group.items.sort((a, b) => Number(a.done) - Number(b.done) || a.created_at.localeCompare(b.created_at));
-      const bought = group.items.filter((i) => i.done).length;
-      sections.push(el('section', { class: `group${group.other ? ' other' : ''}${bought === group.items.length ? ' all-done' : ''}` },
+      if (group !== bought) group.items.sort(byAdded);
+      sections.push(el('section', { class: `group${group.kind ? ` ${group.kind}` : ''}` },
         el('h2', {},
-          el('span', { class: 'group-name' }, emojiSpan(deptEmoji(group.id)), group.name),
-          el('span', { class: 'count', text: `${bought}/${group.items.length}` })),
+          el('span', { class: 'group-name' }, emojiSpan(group.emoji), group.name),
+          el('span', { class: 'count', text: String(group.items.length) })),
         el('ul', { class: 'items' }, group.items.map(renderItem)),
       ));
     }
@@ -445,12 +453,27 @@
     await mutate(() => rpc('set_done', { p_id: id, p_done: done }));
   }
 
-  async function finishTrip() {
+  // Shopping done: bought items are saved as a past list. Items not bought stay on the
+  // list unless the user chooses otherwise.
+  function finishTrip() {
     const done = state.items.filter((i) => i.done).length;
-    if (!done || !confirm(t('finishConfirm', done))) return;
+    if (!done) return;
+    const unbought = state.items.length - done;
+    $('#tripText').textContent = t('tripText', done);
+    $('#tripChoice').hidden = unbought === 0;
+    $('#tripKeepLabel').textContent = t('tripKeep', unbought);
+    $('#tripClearLabel').textContent = t('tripClear', unbought);
+    $('#tripForm').elements.unbought.value = 'keep';
+    $('#tripDialog').showModal();
+  }
+
+  async function confirmTrip(event) {
+    event.preventDefault();
+    const keep = $('#tripForm').elements.unbought.value !== 'clear';
+    $('#tripDialog').close();
     await mutate(async () => {
-      await rpc('archive_done', { p_store_id: state.storeId || null });
-      state.items = state.items.filter((i) => !i.done);
+      await rpc('finish_trip', { p_store_id: state.storeId || null, p_keep_unbought: keep });
+      state.items = keep ? state.items.filter((i) => !i.done) : [];
       renderMain();
       toast(t('tripSaved'));
     });
@@ -744,8 +767,9 @@
         el('span', { class: 'when', text: format.format(new Date(a.created_at)) }),
         el('span', { class: 'muted small', text: `${a.store_name || t('noStore')} · ${t('itemCount', a.items.length)}` }),
       ),
-      el('ul', {}, a.items.map((i) => el('li', {},
-        emojiSpan(itemEmoji(i.name, i.department_id)), i.name, i.qty ? el('span', { class: 'qty', text: i.qty }) : null))),
+      el('ul', {}, a.items.map((i) => el('li', { class: i.done === false ? 'not-bought' : '' },
+        emojiSpan(itemEmoji(i.name, i.department_id)), i.name, i.qty ? el('span', { class: 'qty', text: i.qty }) : null,
+        i.done === false ? el('span', { class: 'tag', text: t('notBought') }) : null))),
       el('div', { class: 'row' },
         el('button', { type: 'button', class: 'btn primary', onclick: () => restoreArchive(a) },
           el('span', { html: ICON.plus }), t('addAllToList')),
@@ -793,7 +817,6 @@
   function openShare() {
     $('#shareTitle').textContent = t('shareTitle', householdName());
     $('#shareLink').value = shareUrl();
-    $('#nativeShare').hidden = !navigator.share;
     $('#shareDialog').showModal();
   }
 
@@ -1007,6 +1030,7 @@
     $('#storeSelect').addEventListener('change', (e) => { setStore(e.target.value); renderMain(); });
     $('#historySearch').addEventListener('input', renderHistory);
     $('#finishTrip').addEventListener('click', finishTrip);
+    $('#tripForm').addEventListener('submit', confirmTrip);
     $('#clearDone').addEventListener('click', clearDone);
     $('#tabList').addEventListener('click', () => setView('list'));
     $('#tabHistory').addEventListener('click', () => setView('history'));
@@ -1024,9 +1048,6 @@
     $('#openArchive').addEventListener('click', openArchive);
     $('#openShare').addEventListener('click', openShare);
     $('#copyLink').addEventListener('click', copyLink);
-    $('#nativeShare').addEventListener('click', () => {
-      navigator.share({ title: t('appTitle'), text: t('shareMessage'), url: shareUrl() }).catch(() => {});
-    });
 
     $('#editForm').addEventListener('submit', saveEdit);
     $('#editDelete').addEventListener('click', deleteEdited);

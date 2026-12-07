@@ -1,6 +1,6 @@
 // Service worker: makes the app installable and lets it open without a network.
 // Network first, so a new version shows up at once; the cache is only a fallback.
-const CACHE = 'kauppalista-v4';
+const CACHE = 'kauppalista-v5';
 const SHELL = [
   './',
   'index.html',
@@ -33,7 +33,7 @@ self.addEventListener('fetch', (event) => {
   // Only this site's own files; database calls always go straight to the network.
   if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return;
   event.respondWith(
-    fetch(request)
+    fetch(request, { cache: 'no-cache' }) // always ask the server whether a file changed
       .then((response) => {
         if (response.ok) {
           const copy = response.clone();

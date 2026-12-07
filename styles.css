@@ -1,32 +1,32 @@
 :root {
-  --bg: #f4f6f3;
+  --bg: #fdf3f7;
   --surface: #ffffff;
-  --surface-2: #eef2ee;
-  --text: #1d2621;
-  --muted: #5f6d65;
-  --line: #dde3de;
-  --accent: #2f8f5b;
+  --surface-2: #fbe7f0;
+  --text: #2b1a22;
+  --muted: #7a5c6a;
+  --line: #f0d4e1;
+  --accent: #c2307a;
   --accent-ink: #ffffff;
-  --accent-soft: #e2f1e8;
+  --accent-soft: #fbe3ee;
   --warm: #f2a33a;
-  --danger: #c0392b;
+  --danger: #b3261e;
   --radius: 14px;
-  --shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 4px 16px rgb(0 0 0 / 0.05);
+  --shadow: 0 1px 2px rgb(120 20 70 / 0.06), 0 4px 16px rgb(120 20 70 / 0.06);
   color-scheme: light dark;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #121714;
-    --surface: #1b221e;
-    --surface-2: #232c27;
-    --text: #e8eee9;
-    --muted: #9aa9a0;
-    --line: #2f3a34;
-    --accent: #4fb57f;
-    --accent-ink: #0d1a12;
-    --accent-soft: #1f3a2b;
-    --danger: #ef6f5f;
+    --bg: #1a1116;
+    --surface: #24171f;
+    --surface-2: #2e1d27;
+    --text: #f6e9ef;
+    --muted: #b897a7;
+    --line: #3d2733;
+    --accent: #f17ab5;
+    --accent-ink: #2a0d1b;
+    --accent-soft: #4a2238;
+    --danger: #ff8a80;
     --shadow: 0 1px 2px rgb(0 0 0 / 0.4);
   }
 }
@@ -228,7 +228,36 @@ input:focus-visible, select:focus-visible, button:focus-visible {
 .sortable li .emoji { font-size: 1.15rem; }
 .add-name::-webkit-calendar-picker-indicator { display: none !important; }
 
-.list-head { display: flex; justify-content: flex-end; min-height: 1.5rem; margin: 0.5rem 0 0; font-size: 0.875rem; }
+.list-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 1.5rem;
+  margin: 0.75rem 0 0.25rem;
+  font-size: 0.875rem;
+}
+.list-head #progress { margin-left: auto; }
+
+.group.bought { margin-top: 0.5rem; }
+.group.bought h2 { border-left-color: var(--line); }
+
+.choice { display: flex; flex-direction: column; gap: 0.5rem; margin: 0; padding: 0; border: 0; }
+.radio {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  cursor: pointer;
+}
+.radio:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.radio input { margin: 0.15rem 0 0; width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
+
+.archive li.not-bought { color: var(--muted); }
+.archive .tag { margin-left: 0.4rem; font-size: 0.75rem; padding: 0 0.45rem; border: 1px solid var(--line); border-radius: 999px; }
 
 /* List --------------------------------------------------------------------- */
 
@@ -251,7 +280,6 @@ input:focus-visible, select:focus-visible, button:focus-visible {
 }
 .group h2 .count { font-weight: 500; text-transform: none; letter-spacing: 0; }
 .group.other h2 { border-left-color: var(--line); }
-.group.all-done h2 { border-left-color: var(--line); opacity: 0.7; }
 
 .items { list-style: none; margin: 0; padding: 0; }
 
@@ -384,7 +412,7 @@ dialog.sheet {
 dialog.sheet[open] { display: flex; flex-direction: column; }
 dialog.sheet > form { display: flex; flex-direction: column; min-height: 0; }
 dialog.small-sheet { width: min(440px, calc(100vw - 2rem)); }
-dialog::backdrop { background: rgb(10 20 14 / 0.45); }
+dialog::backdrop { background: rgb(45 10 28 / 0.45); }
 
 .sheet-head {
   display: flex;

@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Kauppalista</title>
-  <meta name="theme-color" content="#2f8f5b">
+  <meta name="theme-color" content="#c2307a">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Kauppalista">
@@ -70,15 +70,15 @@
       </form>
 
       <div class="list-head">
+        <button type="button" class="btn primary" id="finishTrip" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>
+          <span data-i18n="finishTrip">Kauppareissu valmis</span>
+        </button>
         <span id="progress" class="muted"></span>
       </div>
       <div id="list" class="list" aria-live="polite"></div>
 
       <div class="done-actions" id="doneActions" hidden>
-        <button type="button" class="btn primary" id="finishTrip">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>
-          <span data-i18n="finishTrip">Kauppareissu valmis</span>
-        </button>
         <button type="button" class="btn ghost" id="clearDone" data-i18n="clearDone">Poista ostetut</button>
       </div>
     </section>
@@ -178,9 +178,30 @@
       <input id="shareLink" type="text" readonly class="share-link" aria-label="URL">
       <div class="row">
         <button type="button" class="btn primary" id="copyLink" data-i18n="copy">Kopioi linkki</button>
-        <button type="button" class="btn" id="nativeShare" data-i18n="shareNative" hidden>Jaa…</button>
       </div>
     </div>
+  </dialog>
+
+  <dialog id="tripDialog" class="sheet small-sheet">
+    <form method="dialog" id="tripForm" autocomplete="off">
+      <div class="sheet-head">
+        <h2 data-i18n="finishTrip">Kauppareissu valmis</h2>
+        <button type="button" class="icon-btn" data-close data-i18n-aria="close">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div class="sheet-body">
+        <p id="tripText"></p>
+        <fieldset id="tripChoice" class="choice">
+          <label class="radio"><input type="radio" name="unbought" value="keep" checked> <span id="tripKeepLabel"></span></label>
+          <label class="radio"><input type="radio" name="unbought" value="clear"> <span id="tripClearLabel"></span></label>
+        </fieldset>
+        <div class="row spread">
+          <button type="button" class="btn" data-close data-i18n="cancel">Peruuta</button>
+          <button type="submit" class="btn primary" data-i18n="save">Tallenna</button>
+        </div>
+      </div>
+    </form>
   </dialog>
 
   <dialog id="editDialog" class="sheet small-sheet">
