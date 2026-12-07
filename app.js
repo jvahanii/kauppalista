@@ -669,13 +669,16 @@
   }
 
   // − quantity + beside an item not yet bought, when its quantity is a number (or none, which counts as 1).
+  // At the smallest amount − becomes a bin that takes the item off the list.
   function stepper(item) {
     if (item.done || stepQty(item.qty, 1) === null) return null;
-    const less = stepQty(item.qty, -1);
+    const last = stepQty(item.qty, -1) === null;
     return el('span', { class: 'stepper' },
       el('button', {
-        type: 'button', class: 'icon-btn step-btn', dataset: { step: '-1' }, html: ICON.minus,
-        'aria-label': t('qtyLess', item.name), disabled: less === null, onclick: () => changeQty(item, -1),
+        type: 'button', class: `icon-btn step-btn${last ? ' danger' : ''}`, dataset: { step: '-1' },
+        html: last ? ICON.trash : ICON.minus,
+        'aria-label': last ? t('remove', item.name) : t('qtyLess', item.name),
+        onclick: () => (last ? removeFromList(item) : changeQty(item, -1)),
       }),
       el('span', { class: `qty${item.qty ? '' : ' implied'}`, text: item.qty || '1', 'aria-live': 'polite' }),
       el('button', {
@@ -706,6 +709,22 @@
         busy--;
       }
     }, 600));
+  }
+
+  async function removeFromList(item) {
+    if (qtySaves.has(item.id)) { // a quantity change still waiting to be saved is not needed now
+      clearTimeout(qtySaves.get(item.id));
+      qtySaves.delete(item.id);
+      busy--;
+    }
+    state.items = state.items.filter((i) => i.id !== item.id);
+    renderList();
+    renderHistory();
+    const ok = await mutate(async () => {
+      await rpc('remove_item', { p_id: item.id });
+      return true;
+    });
+    if (ok) toast(t('removedFromList', item.name));
   }
 
   function renderHistory() {

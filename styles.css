@@ -346,8 +346,6 @@ input:focus-visible, select:focus-visible, button:focus-visible {
 .stepper .qty.implied { color: var(--muted); font-weight: 500; background: transparent; }
 .step-btn { width: 40px; height: 40px; }
 .step-btn svg { width: 18px; height: 18px; }
-.step-btn:disabled { opacity: 0.3; cursor: default; }
-.step-btn:disabled:hover { background: transparent; color: var(--muted); }
 @media (max-width: 400px) {
   .step-btn { width: 34px; }
   .item label { gap: 0.5rem; }
