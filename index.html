@@ -130,6 +130,15 @@
     </div>
     <div class="sheet-body">
       <section>
+        <h3 data-i18n="stores">Kaupat</h3>
+        <p class="muted small" data-i18n="storesHint"></p>
+        <ul id="storeList" class="plain-list"></ul>
+        <form class="inline-form" id="addStoreForm" autocomplete="off">
+          <input id="newStoreName" type="text" required maxlength="60" data-i18n-placeholder="newStorePlaceholder" data-i18n-aria="newStore">
+          <button type="submit" class="btn" data-i18n="newStore">Uusi kauppa</button>
+        </form>
+      </section>
+      <section>
         <label class="field">
           <span data-i18n="orderFor">Osastojärjestys</span>
           <select id="orderStore"></select>
@@ -139,14 +148,6 @@
         <form class="inline-form" id="addDeptForm" autocomplete="off">
           <input id="newDeptName" type="text" required maxlength="60" data-i18n-placeholder="newDepartmentPlaceholder" data-i18n-aria="newDepartment">
           <button type="submit" class="btn" data-i18n="newDepartment">Uusi osasto</button>
-        </form>
-      </section>
-      <section>
-        <h3 data-i18n="stores">Kaupat</h3>
-        <ul id="storeList" class="plain-list"></ul>
-        <form class="inline-form" id="addStoreForm" autocomplete="off">
-          <input id="newStoreName" type="text" required maxlength="60" data-i18n-placeholder="newStorePlaceholder" data-i18n-aria="newStore">
-          <button type="submit" class="btn" data-i18n="newStore">Uusi kauppa</button>
         </form>
       </section>
     </div>

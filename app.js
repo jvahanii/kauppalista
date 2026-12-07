@@ -879,13 +879,67 @@
       );
     }));
 
+    renderStoreList();
+  }
+
+  // A store's name is edited right in the list; `storeEdit` names the store being edited.
+  let storeEdit = null;
+
+  function renderStoreList() {
+    if (storeEdit && !state.stores.some((s) => s.id === storeEdit)) storeEdit = null;
+    if (storeEdit && $('#storeList .rename-input')) return; // a refresh must not wipe what is being typed
     $('#storeList').replaceChildren(...(state.stores.length
-      ? state.stores.map((s) => el('li', {},
-        el('span', { class: 'label', text: s.name }),
-        el('button', { type: 'button', class: 'icon-btn', 'aria-label': t('rename', s.name), html: ICON.edit, onclick: () => renameStore(s) }),
-        el('button', { type: 'button', class: 'icon-btn danger', 'aria-label': t('remove', s.name), html: ICON.trash, onclick: () => removeStore(s) }),
-      ))
+      ? state.stores.map((s) => (s.id === storeEdit
+        ? el('li', { class: 'editing' },
+          el('input', {
+            type: 'text', class: 'rename-input', value: s.name, maxlength: 60, enterkeyhint: 'done',
+            'aria-label': t('rename', s.name),
+            onkeydown: (e) => {
+              if (e.key === 'Enter') { e.preventDefault(); finishStoreRename(true); }
+              if (e.key === 'Escape') { e.preventDefault(); finishStoreRename(false); }
+            },
+            onblur: () => finishStoreRename(true),
+          }),
+          el('button', {
+            type: 'button', class: 'icon-btn', 'aria-label': t('save'), html: ICON.check,
+            onmousedown: (e) => e.preventDefault(), // keeps the field focused until the click
+            onclick: () => finishStoreRename(true),
+          }))
+        : el('li', {},
+          el('button', { type: 'button', class: 'label store-name', text: s.name, 'aria-label': t('rename', s.name), onclick: () => startStoreRename(s) }),
+          el('button', { type: 'button', class: 'icon-btn', 'aria-label': t('rename', s.name), html: ICON.edit, onclick: () => startStoreRename(s) }),
+          el('button', { type: 'button', class: 'icon-btn danger', 'aria-label': t('remove', s.name), html: ICON.trash, onclick: () => removeStore(s) }),
+        )))
       : [el('li', { class: 'empty-note small', text: t('noStores') })]));
+  }
+
+  function startStoreRename(s) {
+    storeEdit = s.id;
+    renderStoreList();
+    const input = $('#storeList .rename-input');
+    input.focus();
+    input.select();
+  }
+
+  async function finishStoreRename(save) {
+    if (!storeEdit) return;
+    const s = state.stores.find((x) => x.id === storeEdit);
+    const input = $('#storeList .rename-input');
+    const name = input ? input.value.trim() : '';
+    storeEdit = null;
+    if (!save || !s || !name || name === s.name) {
+      renderStoreList();
+      return;
+    }
+    s.name = name; // shown at once; the reload below confirms it
+    renderStoresDialog();
+    renderStoreSelect();
+    await mutate(async () => {
+      await rpc('rename_store', { p_id: s.id, p_name: name });
+      await loadDepartments();
+      renderStoresDialog();
+      renderMain();
+    });
   }
 
   async function saveOrder(ids) {
@@ -980,17 +1034,6 @@
     select.value = state.orderStoreId; // until the new store exists
     const name = prompt(t('newStorePrompt'), '');
     if (name && name.trim()) await createStore(name);
-  }
-
-  async function renameStore(s) {
-    const name = prompt(t('renamePrompt'), s.name);
-    if (!name || !name.trim() || name.trim() === s.name) return;
-    await mutate(async () => {
-      await rpc('rename_store', { p_id: s.id, p_name: name.trim() });
-      await loadDepartments();
-      renderStoresDialog();
-      renderMain();
-    });
   }
 
   async function removeStore(s) {
@@ -1523,6 +1566,7 @@
 
     $('#openStores').addEventListener('click', () => {
       state.orderStoreId = state.storeId;
+      storeEdit = null;
       renderStoresDialog();
       $('#storesDialog').showModal();
     });

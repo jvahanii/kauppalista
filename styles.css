@@ -474,6 +474,21 @@ dialog::backdrop { background: rgb(45 10 28 / 0.45); }
 .dragging .drag-handle { cursor: grabbing; }
 body.is-dragging { user-select: none; -webkit-user-select: none; cursor: grabbing; }
 
+.plain-list .store-name {
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  min-height: 46px;
+  padding: 0 0.5rem;
+  cursor: text;
+  border-radius: 8px;
+}
+.plain-list .store-name:hover { background: var(--surface-2); }
+.plain-list li.editing { padding: 0.25rem; border-color: var(--accent); }
+.plain-list li.editing .rename-input { flex: 1; min-width: 0; }
+
 .plain-list .empty-note { border: 1px dashed var(--line); padding: 0.75rem; color: var(--muted); }
 
 /* Archive ------------------------------------------------------------------- */
