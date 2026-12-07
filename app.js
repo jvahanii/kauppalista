@@ -1296,6 +1296,7 @@
     const members = householdMembers[code];
     $('#memberList').replaceChildren(...(members || []).map((n) =>
       el('li', { class: n.toLowerCase() === userName.toLowerCase() ? 'me' : '' }, el('span', { class: 'emoji', 'aria-hidden': 'true', text: '🙂' }), n)));
+    renderMemberBar(members);
     if (!$('#householdsDialog').open) return;
     $('#householdList').replaceChildren(...householdCodes.map((c) => {
       const name = householdName(c);
@@ -1310,6 +1311,20 @@
         el('button', { type: 'button', class: 'icon-btn danger', 'aria-label': t('leave', name), html: ICON.leave, onclick: () => leaveHousehold(c) }),
       );
     }));
+  }
+
+  // Every member of the open household, shown in the main view; the user's own name first.
+  function renderMemberBar(members) {
+    const bar = $('#memberBar');
+    bar.hidden = !members || !members.length;
+    if (bar.hidden) return;
+    const isMe = (n) => n.toLowerCase() === userName.toLowerCase();
+    const ordered = [...members.filter(isMe), ...members.filter((n) => !isMe(n))];
+    bar.setAttribute('aria-label', t('membersOf', householdName()));
+    $('#memberBarList').replaceChildren(...ordered.map((n) => el('li', { class: isMe(n) ? 'me' : '' },
+      el('span', { class: 'emoji', 'aria-hidden': 'true', text: '🙂' }),
+      n,
+      isMe(n) ? el('span', { class: 'muted small', text: `(${t('you')})` }) : null)));
   }
 
   async function openHouseholds() {

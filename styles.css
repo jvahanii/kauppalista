@@ -656,6 +656,18 @@ body.logged-out > :not(.login):not(.toast):not(script):not(dialog) { display: no
 .member-picks { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .member-pick { border-radius: 999px; }
 
+.member-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.6rem;
+  max-width: 1200px;
+  margin: 0.75rem auto 0;
+  padding: 0 max(1rem, env(safe-area-inset-right)) 0 max(1rem, env(safe-area-inset-left));
+}
+.member-bar-title { margin: 0; font-size: 0.9rem; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.member-bar .members { margin: 0; }
+
 .members { list-style: none; margin: 0 0 0.5rem; padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .members li {
   display: inline-flex; align-items: center; gap: 0.3rem;
