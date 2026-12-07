@@ -196,7 +196,7 @@ input:focus-visible, select:focus-visible, button:focus-visible {
 
 .add-form {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 6.5rem minmax(0, 11rem) auto;
+  grid-template-columns: minmax(0, 1fr) 6.5rem auto;
   gap: 0.5rem;
 }
 .add-name-wrap { position: relative; min-width: 0; }
@@ -210,7 +210,6 @@ input:focus-visible, select:focus-visible, button:focus-visible {
   pointer-events: none;
 }
 .add-name { font-size: 1.05rem; width: 100%; padding-left: 2.6rem !important; }
-.add-dept.guessed { border-color: var(--accent); background: var(--accent-soft); }
 
 .emoji {
   flex: none;
@@ -347,8 +346,12 @@ input:focus-visible, select:focus-visible, button:focus-visible {
 .step-btn { width: 40px; height: 40px; }
 .step-btn svg { width: 18px; height: 18px; }
 @media (max-width: 400px) {
-  .step-btn { width: 34px; }
-  .item label { gap: 0.5rem; }
+  .step-btn { width: 30px; }
+  .stepper { gap: 0; }
+  .stepper .qty { min-width: 1.6rem; padding: 0.1rem 0.4rem; }
+  .item label { gap: 0.45rem; padding-right: 0.25rem; }
+  .item > .icon-btn { width: 36px; }
+  .item .name { overflow-wrap: break-word; hyphens: auto; }
 }
 .item.done .name { text-decoration: line-through; color: var(--muted); }
 .item.done .qty { opacity: 0.55; }
@@ -592,9 +595,8 @@ body.is-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
   .layout[data-view="history"] .list-pane { display: none; }
   .history-pane { position: static; max-height: none; }
 
-  .add-form { grid-template-columns: minmax(0, 1fr) 5.5rem; }
-  .add-form .add-dept { grid-column: 1; }
-  .add-form .btn { grid-column: 2; padding: 0.5rem; }
+  .add-form { grid-template-columns: minmax(0, 1fr) 5rem auto; }
+  .add-form .btn { padding: 0.5rem 0.9rem; }
 
   dialog.sheet, dialog.small-sheet {
     width: 100vw;
@@ -606,9 +608,12 @@ body.is-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
   }
 }
 
+@media (max-width: 480px) {
+  .add-form .btn span { display: none; }
+}
+
 @media (max-width: 380px) {
   .brand h1 { font-size: 1.1rem; }
-  .add-form .btn span { display: none; }
 }
 
 /* Login page --------------------------------------------------------------- */

@@ -571,7 +571,6 @@
 
   function renderMain() {
     renderStoreSelect();
-    fillDeptSelect($('#addDept'), $('#addDept').value);
     renderList();
     renderHistory();
   }
@@ -1671,39 +1670,28 @@
   }
 
   function bindEvents() {
-    let deptTouched = false;
     const nameInput = $('#addName');
 
-    // While typing, the department follows the name until the user picks one by hand.
+    // A new item goes to the department it was in last time, or one guessed from its name;
+    // it can be moved in the item's edit dialog.
     const showGuess = () => {
-      const guess = guessDepartment(nameInput.value);
-      $('#addDept').value = guess || '';
-      $('#addDept').classList.toggle('guessed', Boolean(guess));
-      $('#addEmoji').textContent = nameInput.value.trim() ? itemEmoji(nameInput.value, guess) : '🛒';
+      $('#addEmoji').textContent = nameInput.value.trim() ? itemEmoji(nameInput.value, guessDepartment(nameInput.value)) : '🛒';
     };
     nameInput.addEventListener('input', () => {
       const match = state.history.find((h) => h.name.toLowerCase() === nameInput.value.trim().toLowerCase());
-      if (!deptTouched) showGuess();
-      else $('#addEmoji').textContent = nameInput.value.trim() ? itemEmoji(nameInput.value, $('#addDept').value) : '🛒';
+      showGuess();
       if (match && !$('#addQty').value) $('#addQty').placeholder = match.qty || t('qtyPlaceholder');
       else if (!match) $('#addQty').placeholder = t('qtyPlaceholder');
-    });
-    $('#addDept').addEventListener('change', () => {
-      deptTouched = true;
-      $('#addDept').classList.remove('guessed');
-      if (nameInput.value.trim()) $('#addEmoji').textContent = itemEmoji(nameInput.value, $('#addDept').value);
     });
     $('#addForm').addEventListener('submit', async (event) => {
       event.preventDefault();
       const name = nameInput.value;
       const qty = $('#addQty').value.trim();
-      const dept = deptTouched ? $('#addDept').value : guessDepartment(name);
-      const added = await addItem(name, qty, dept);
+      const added = await addItem(name, qty, guessDepartment(name));
       if (added) {
         nameInput.value = '';
         $('#addQty').value = '';
         $('#addQty').placeholder = t('qtyPlaceholder');
-        deptTouched = false;
         showGuess();
       }
       nameInput.focus();
