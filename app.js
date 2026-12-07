@@ -669,14 +669,13 @@
   }
 
   // − quantity + beside an item not yet bought, when its quantity is a number (or none, which counts as 1).
-  // At the smallest amount − becomes a bin that takes the item off the list.
+  // At the smallest amount − takes the item off the list.
   function stepper(item) {
     if (item.done || stepQty(item.qty, 1) === null) return null;
     const last = stepQty(item.qty, -1) === null;
     return el('span', { class: 'stepper' },
       el('button', {
-        type: 'button', class: `icon-btn step-btn${last ? ' danger' : ''}`, dataset: { step: '-1' },
-        html: last ? ICON.trash : ICON.minus,
+        type: 'button', class: 'icon-btn step-btn', dataset: { step: '-1' }, html: ICON.minus,
         'aria-label': last ? t('remove', item.name) : t('qtyLess', item.name),
         onclick: () => (last ? removeFromList(item) : changeQty(item, -1)),
       }),
