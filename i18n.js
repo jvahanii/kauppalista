@@ -1,7 +1,7 @@
 // Käyttöliittymän tekstit suomeksi ja englanniksi.
 window.I18N = {
   fi: {
-    appTitle: 'Kauppalista',
+    appTitle: 'Ostoslista',
     store: 'Kauppa',
     defaultOrder: 'Oletusjärjestys',
     addPlaceholder: 'Lisää ostos…',
@@ -100,7 +100,7 @@ window.I18N = {
     signedInAs: (name) => `Kirjautunut: ${name}`,
     logOut: 'Kirjaudu ulos',
     logOutConfirm: 'Kirjaudutaanko ulos tältä laitteelta? Laite unohtaa ruokakuntasi, ja pääset takaisin vain niiden salaisilla linkeillä. Kopioi linkit talteen ensin, jos niitä ei ole muualla.',
-    loginTitle: 'Kirjaudu kauppalistaan',
+    loginTitle: 'Kirjaudu ostoslistaan',
     loginIntro: 'Kirjoita nimesi. Jos sait toiselta jäseneltä ruokakunnan salaisen linkin, liitä se, niin liityt samaan ruokakuntaan. Ilman linkkiä sinulle luodaan oma uusi ruokakunta.',
     loginIntroName: 'Kerro nimesi, niin ruokakunnan muut jäsenet näkevät, kuka listaa käyttää.',
     yourName: 'Nimesi',

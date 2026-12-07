@@ -1,7 +1,7 @@
 {
-  "name": "Kauppalista",
-  "short_name": "Kauppalista",
-  "description": "Perheen yhteinen kauppalista / The family shopping list",
+  "name": "Ostoslista",
+  "short_name": "Ostoslista",
+  "description": "Perheen yhteinen ostoslista / The family shopping list",
   "lang": "fi",
   "start_url": "./",
   "scope": "./",

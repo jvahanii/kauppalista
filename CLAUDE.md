@@ -1,4 +1,6 @@
-# Kauppalista
+# Ostoslista
+
+(Formerly called Kauppalista; the repository, the Vercel project and the dev tool names below keep that name.)
 
 A shopping list app for the user and their family. It must work on a computer, iPhone and Android (a PWA: plain HTML, CSS and JavaScript, no build step). The UI is in Finnish.
 
@@ -8,7 +10,7 @@ The Supabase project is already chosen and connected. Never ask the user which d
 
 - URL: `https://bwlymjzograuoxloeuts.supabase.co`
 - Publishable key (safe in browser code): `sb_publishable_0pyTRMIE5SqEMDcnPxMOcw__kbwO3y5`
-- Both are already in `config.js` as `window.KAUPPALISTA = { url, key }`. Read them from there.
+- Both are already in `config.js` as `window.OSTOSLISTA = { url, key }`. Read them from there.
 - Never use or ask for a `service_role` key.
 
 ## Database schema: you create it

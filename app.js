@@ -1,16 +1,25 @@
 (() => {
   'use strict';
 
-  const CFG = window.KAUPPALISTA;
+  const CFG = window.OSTOSLISTA;
+
+  // The app used to be called Kauppalista: its saved keys move over once, so nobody is logged out.
+  for (const key of Object.keys(localStorage)) {
+    if (!key.startsWith('kauppalista.')) continue;
+    const renamed = `ostoslista.${key.slice('kauppalista.'.length)}`;
+    if (localStorage.getItem(renamed) === null) localStorage.setItem(renamed, localStorage.getItem(key));
+    localStorage.removeItem(key);
+  }
+
   const LS = {
-    secrets: 'kauppalista.secrets', // the secret of every household on this device
-    open: 'kauppalista.open', // the secret of the open household
-    members: 'kauppalista.members', // household secret -> this person's member id
-    name: 'kauppalista.name', // the user's own name
-    lang: 'kauppalista.lang',
-    store: 'kauppalista.store', // + ':' + household secret
-    legacyCode: 'kauppalista.code', // before encryption: the open household's plain code
-    legacyHouseholds: 'kauppalista.households', // before encryption: plain codes
+    secrets: 'ostoslista.secrets', // the secret of every household on this device
+    open: 'ostoslista.open', // the secret of the open household
+    members: 'ostoslista.members', // household secret -> this person's member id
+    name: 'ostoslista.name', // the user's own name
+    lang: 'ostoslista.lang',
+    store: 'ostoslista.store', // + ':' + household secret
+    legacyCode: 'ostoslista.code', // before encryption: the open household's plain code
+    legacyHouseholds: 'ostoslista.households', // before encryption: plain codes
   };
   const POLL_MS = 4000;
   const NEW_STORE = '__new_store__'; // the "add a new store" choice in the order dropdown
@@ -149,6 +158,7 @@
     if (!keyCache.has(secret)) {
       keyCache.set(secret, (async () => {
         const base = await crypto.subtle.importKey('raw', utf8.encode(secret), 'HKDF', false, ['deriveBits', 'deriveKey']);
+        // The salt keeps the app's old name: changing it would change every list code and key.
         const hkdf = (info) => ({ name: 'HKDF', hash: 'SHA-256', salt: utf8.encode('kauppalista'), info: utf8.encode(info) });
         const codeBits = await crypto.subtle.deriveBits(hkdf('list code'), base, 192);
         const aes = await crypto.subtle.deriveKey(hkdf('content key'), base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
