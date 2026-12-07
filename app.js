@@ -9,6 +9,7 @@
     store: 'kauppalista.store', // + ':' + household code
   };
   const POLL_MS = 4000;
+  const NEW_STORE = '__new_store__'; // the "add a new store" choice in the order dropdown
 
   // ---------------------------------------------------------------- helpers
 
@@ -510,6 +511,7 @@
     if (state.orderStoreId && !state.stores.some((s) => s.id === state.orderStoreId)) state.orderStoreId = '';
     const select = $('#orderStore');
     select.replaceChildren(
+      el('option', { value: NEW_STORE, text: t('newStoreOption') }),
       el('option', { value: '', text: t('defaultOrder') }),
       ...state.stores.map((s) => el('option', { value: s.id, text: s.name })),
     );
@@ -596,20 +598,39 @@
     });
   }
 
-  async function addStore(event) {
-    event.preventDefault();
-    const input = $('#newStoreName');
-    const name = input.value.trim();
-    if (!name) return;
-    await mutate(async () => {
+  // Creates a store (with the default department order) and opens its order for editing.
+  async function createStore(name) {
+    name = name.trim();
+    if (!name) return false;
+    const ok = await mutate(async () => {
       const id = await rpc('add_store', { p_name: name });
       await loadDepartments();
-      input.value = '';
       state.orderStoreId = id;
       setStore(id);
       renderStoresDialog();
       renderMain();
+      return true;
     });
+    return Boolean(ok);
+  }
+
+  async function addStore(event) {
+    event.preventDefault();
+    const input = $('#newStoreName');
+    if (await createStore(input.value)) input.value = '';
+  }
+
+  // The first choice of the order dropdown adds a new store.
+  async function pickOrderStore(event) {
+    const select = event.target;
+    if (select.value !== NEW_STORE) {
+      state.orderStoreId = select.value;
+      renderStoresDialog();
+      return;
+    }
+    select.value = state.orderStoreId; // until the new store exists
+    const name = prompt(t('newStorePrompt'), '');
+    if (name && name.trim()) await createStore(name);
   }
 
   async function renameStore(s) {
@@ -995,7 +1016,7 @@
       renderStoresDialog();
       $('#storesDialog').showModal();
     });
-    $('#orderStore').addEventListener('change', (e) => { state.orderStoreId = e.target.value; renderStoresDialog(); });
+    $('#orderStore').addEventListener('change', pickOrderStore);
     $('#addDeptForm').addEventListener('submit', addDepartment);
     $('#addStoreForm').addEventListener('submit', addStore);
     makeSortable($('#deptOrder'), saveOrder);
