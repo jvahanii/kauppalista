@@ -557,28 +557,32 @@ body.is-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 /* Small screens ------------------------------------------------------------------ */
 
 @media (max-width: 860px) {
-  .topbar { gap: 0.25rem 0.5rem; }
+  .topbar {
+    gap: 0.2rem 0.5rem;
+    padding-top: calc(0.3rem + env(safe-area-inset-top));
+    padding-bottom: 0.3rem;
+  }
   .actions { width: 100%; margin-left: 0; justify-content: space-between; }
   .actions .btn span { display: none; }
-  .actions .btn { min-width: 44px; padding: 0.5rem; }
-  .actions .lang { padding: 0.5rem 0.75rem; }
+  .actions .btn { min-width: 44px; min-height: 40px; padding: 0.35rem 0.5rem; }
+  .actions .lang { padding: 0.35rem 0.75rem; }
   .brand h1 { display: none; }
-  .household-btn { max-width: 48vw; }
+  .household-btn { max-width: 48vw; min-height: 38px; }
   .store-picker { margin-left: auto; min-width: 0; }
   .store-picker > span { display: none; }
-  .store-picker select { max-width: 38vw; }
+  .store-picker select { max-width: 38vw; min-height: 38px; padding-block: 0.25rem; }
 
   .tabs {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 0.25rem;
-    margin: 0.75rem max(1rem, env(safe-area-inset-right)) 0 max(1rem, env(safe-area-inset-left));
-    padding: 0.25rem;
+    margin: 0.5rem max(1rem, env(safe-area-inset-right)) 0 max(1rem, env(safe-area-inset-left));
+    padding: 0.2rem;
     border-radius: 999px;
     background: var(--surface-2);
   }
   .tabs button {
-    min-height: 40px;
+    min-height: 36px;
     border: 0;
     border-radius: 999px;
     background: transparent;
@@ -590,13 +594,30 @@ body.is-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
   .badge { display: inline-block; min-width: 1.4rem; padding: 0 0.35rem; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: 0.75rem; }
   .badge:empty { display: none; }
 
-  .layout { grid-template-columns: 1fr; padding-top: 0.75rem; }
+  .layout { grid-template-columns: 1fr; padding-top: 0.5rem; }
   .layout[data-view="list"] .history-pane { display: none; }
   .layout[data-view="history"] .list-pane { display: none; }
+  .pane { padding: 0.75rem; }
   .history-pane { position: static; max-height: none; }
+  .history-pane > h2 { display: none; } /* the selected tab already says it */
+  .history-pane p { margin: 0 0 0.5rem; }
+  .history { margin-top: 0.5rem; }
+  .history .hist-add { min-height: 44px; padding-block: 0.2rem; }
+  .history .hist-text { line-height: 1.25; }
 
   .add-form { grid-template-columns: minmax(0, 1fr) 5rem auto; }
   .add-form .btn { padding: 0.5rem 0.9rem; }
+
+  .list-head { margin: 0.5rem 0 0.25rem; }
+  .list-head .btn { min-height: 38px; padding-block: 0.3rem; }
+  /* Nothing bought yet: the Lista tab already shows the count, so the row is left out. */
+  .list-head:has(#finishTrip[hidden]) { display: none; }
+  .list-head:has(#finishTrip[hidden]) + .list { margin-top: 0.6rem; }
+  .list { gap: 0.5rem; }
+  .group h2 { margin-bottom: 0.1rem; padding-block: 0.1rem; }
+  .item label { min-height: 44px; padding-block: 0.15rem; }
+  .item > .icon-btn { height: 40px; }
+  .done-actions { margin-top: 0.75rem; padding-top: 0.75rem; }
 
   dialog.sheet, dialog.small-sheet {
     width: 100vw;
@@ -680,4 +701,23 @@ a.help-link { text-decoration: none; color: inherit; }
 }
 .members li.me { border-color: var(--accent); background: var(--accent-soft); }
 .members .emoji { width: auto; }
+
+@media (max-width: 860px) {
+  .member-bar { margin-top: 0.5rem; gap: 0.3rem 0.4rem; }
+  .member-bar .members { gap: 0.3rem; }
+  .member-bar .members li { padding: 0.1rem 0.55rem; font-size: 0.85rem; }
+  .member-bar .members .emoji { font-size: 1rem; }
+}
+@media (max-width: 480px) {
+  /* 👥 alone, so the members fit on one line; the word stays for screen readers. */
+  .member-bar-title [data-i18n="members"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
 .account { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; }
