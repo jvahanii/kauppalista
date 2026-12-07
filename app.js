@@ -208,6 +208,7 @@
     set_household_name: ['p_name'],
     join_household: ['p_name'],
     create_household: ['p_name', 'p_member'],
+    remember_department: ['p_name'],
   };
   const SECRET_FIELDS = {
     get_items: ['name', 'qty', 'department'],
@@ -216,6 +217,7 @@
     get_history: ['name', 'qty', 'department'],
     get_household: ['name'],
     get_members: ['name'],
+    get_product_departments: ['name', 'department'],
   };
 
   async function openRows(name, keys, rows) {
@@ -385,6 +387,7 @@
     stores: [],
     history: [],
     archives: [],
+    remembered: new Map(), // product name (lower case) → department chosen for it by hand, null for Other
     storeId: '',
     orderStoreId: '',
     loaded: false,
@@ -400,15 +403,57 @@
   const itemEmoji = (name, departmentId) => Products.emojiFor(name) || deptEmoji(departmentId);
   const emojiSpan = (emoji) => el('span', { class: 'emoji', 'aria-hidden': 'true', text: emoji });
 
-  // The department for a new item: where the family put it last time, otherwise a guess from its name.
+  // The department for a new item: the one the family chose for it by hand, else where it was
+  // last time, otherwise a guess from its name.
   function guessDepartment(name) {
     const key = name.trim().toLowerCase();
     if (!key) return null;
+    const chosen = chosenDepartment(key);
+    if (chosen !== undefined) return chosen;
     const known = state.history.find((h) => h.name.toLowerCase() === key);
     if (known && deptById(known.department_id)) return known.department_id;
+    return presetDepartment(name);
+  }
+
+  function presetDepartment(name) {
     const preset = Products.guessPreset(name);
     const d = preset && state.departments.find((x) => x.preset === preset);
     return d ? d.id : null;
+  }
+
+  // The department chosen by hand for a product: its id, null for Other, or undefined when
+  // nothing was chosen or that department has been deleted since.
+  function chosenDepartment(name) {
+    const key = name.trim().toLowerCase();
+    if (!state.remembered.has(key)) return undefined;
+    const id = state.remembered.get(key);
+    if (!id) return null;
+    return deptById(id) ? id : undefined;
+  }
+
+  // The department for an item added again: the one chosen for it by hand, else its own, else a guess.
+  function departmentFor(name, own) {
+    const chosen = chosenDepartment(name);
+    if (chosen !== undefined) return chosen;
+    return deptById(own) ? own : guessDepartment(name);
+  }
+
+  // A department chosen by hand is remembered for the product, for the whole household and
+  // also after the item has left the list. The name is recognised by a tag, as it is encrypted.
+  async function rememberDepartment(name, departmentId) {
+    const key = name.trim().toLowerCase();
+    const id = departmentId || null;
+    if (!key || (state.remembered.has(key) && state.remembered.get(key) === id)) return;
+    state.remembered.set(key, id);
+    const keys = await householdKeys(code);
+    await rpc('remember_department', { p_tag: await nameTag(keys, `product:${key}`), p_name: name.trim(), p_department_id: id });
+  }
+
+  // An item taken off the list without buying it keeps its department for next time, unless a
+  // guess from its name would give the same one anyway.
+  function keepDepartment(item) {
+    if ((item.department_id || null) === presetDepartment(item.name)) return Promise.resolve();
+    return rememberDepartment(item.name, item.department_id);
   }
 
   // Departments in walking order: the store's saved order first, then any department it does not know yet.
@@ -503,10 +548,15 @@
   }
 
   async function loadHistory(since) {
-    const history = groupHistory(await rpc('get_history'));
+    const [rows, chosen] = await Promise.all([rpc('get_history'), rpc('get_product_departments')]);
+    const history = groupHistory(rows);
     if (outdated(since)) return false;
-    const changed = JSON.stringify(history) !== JSON.stringify(state.history);
+    const remembered = new Map(chosen.filter((r) => typeof r.name === 'string')
+      .map((r) => [r.name.trim().toLowerCase(), r.department_id || null]));
+    const changed = JSON.stringify(history) !== JSON.stringify(state.history)
+      || JSON.stringify([...remembered]) !== JSON.stringify([...state.remembered]);
     state.history = history;
+    state.remembered = remembered;
     return changed;
   }
 
@@ -720,6 +770,7 @@
     renderHistory();
     const ok = await mutate(async () => {
       await rpc('remove_item', { p_id: item.id });
+      await keepDepartment(item);
       return true;
     });
     if (ok) toast(t('removedFromList', item.name));
@@ -857,14 +908,18 @@
       await raiseExisting(existing, h.qty, null);
       return;
     }
-    const dept = deptById(h.department_id) ? h.department_id : guessDepartment(h.name);
-    await addItem(h.name, h.qty, dept);
+    await addItem(h.name, h.qty, departmentFor(h.name, h.department_id));
   }
 
+  // Forgetting an item bought before also forgets the department chosen for it.
   async function forgetHistory(h) {
     if (!confirm(t('forgetConfirm', h.name))) return;
     await mutate(async () => {
+      const key = h.name.trim().toLowerCase();
+      const keys = await householdKeys(code);
       await rpc('forget_history', { p_ids: h.ids });
+      await rpc('forget_department', { p_tag: await nameTag(keys, `product:${key}`) });
+      state.remembered.delete(key);
       state.history = state.history.filter((x) => x !== h);
       renderHistory();
     });
@@ -935,11 +990,13 @@
     if (!item || !name) return;
     const qty = $('#editQty').value.trim() || null;
     const departmentId = $('#editDept').value || null;
+    const chosenByHand = departmentId !== guessDepartment(name); // not the one it would get anyway
     $('#editDialog').close();
     Object.assign(item, { name, qty, department_id: departmentId });
     renderList();
     await mutate(async () => {
       await rpc('update_item', { p_id: item.id, p_name: name, p_qty: qty, p_department_id: departmentId });
+      if (chosenByHand) await rememberDepartment(name, departmentId);
       await loadHistory();
       renderHistory();
     });
@@ -947,11 +1004,15 @@
 
   async function deleteEdited() {
     const id = editingId;
+    const item = state.items.find((i) => i.id === id);
     $('#editDialog').close();
     state.items = state.items.filter((i) => i.id !== id);
     renderList();
     renderHistory();
-    await mutate(() => rpc('remove_item', { p_id: id }));
+    await mutate(async () => {
+      await rpc('remove_item', { p_id: id });
+      if (item) await keepDepartment(item);
+    });
   }
 
   // ------------------------------------------- stores and departments dialog
@@ -1258,7 +1319,7 @@
     }
     await mutate(async () => {
       for (const i of toAdd) {
-        await rpc('add_item', { p_name: i.name, p_qty: i.qty, p_department_id: deptById(i.department_id) ? i.department_id : guessDepartment(i.name) });
+        await rpc('add_item', { p_name: i.name, p_qty: i.qty, p_department_id: departmentFor(i.name, i.department_id) });
       }
       await Promise.all([loadItems(), loadHistory()]);
       renderMain();
@@ -1357,7 +1418,7 @@
     code = c;
     saveHouseholds();
     Object.assign(state, {
-      items: [], departments: [], stores: [], history: [], archives: [],
+      items: [], departments: [], stores: [], history: [], archives: [], remembered: new Map(),
       storeId: localStorage.getItem(storeKey()) || '', orderStoreId: '', loaded: false,
     });
     $('#historySearch').value = '';
