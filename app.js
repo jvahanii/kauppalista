@@ -1745,6 +1745,26 @@
       renderAll();
     });
 
+    // On phones the header's actions open from ⋯; choosing one, tapping elsewhere or Escape closes it.
+    const menuButton = $('#openMenu');
+    const menu = $('#topActions');
+    const menuOpen = () => menuButton.getAttribute('aria-expanded') === 'true';
+    const setMenu = (open) => {
+      $('.topbar').classList.toggle('menu-open', open);
+      menuButton.setAttribute('aria-expanded', String(open));
+    };
+    menuButton.addEventListener('click', () => setMenu(!menuOpen()));
+    menu.addEventListener('click', (e) => { if (e.target.closest('.btn')) setMenu(false); });
+    menu.addEventListener('focusout', (e) => {
+      if (menuOpen() && !menu.contains(e.relatedTarget) && e.relatedTarget !== menuButton) setMenu(false);
+    });
+    document.addEventListener('click', (e) => {
+      if (menuOpen() && !e.target.closest('#topActions, #openMenu')) setMenu(false);
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && menuOpen()) { setMenu(false); menuButton.focus(); }
+    });
+
     $('#openHouseholds').addEventListener('click', openHouseholds);
     $('#newHouseholdForm').addEventListener('submit', createHousehold);
     $('#joinForm').addEventListener('submit', async (event) => {
