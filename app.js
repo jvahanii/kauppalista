@@ -570,8 +570,22 @@
     select.replaceChildren(
       el('option', { value: '', text: t('defaultOrder') }),
       ...state.stores.map((s) => el('option', { value: s.id, text: s.name })),
+      el('option', { value: NEW_STORE, text: t('newStoreOption') }),
     );
     select.value = state.storeId;
+  }
+
+  // The last choice of the store picker adds a new store, which then becomes the chosen one.
+  async function pickStore(event) {
+    const select = event.target;
+    if (select.value !== NEW_STORE) {
+      setStore(select.value);
+      renderMain();
+      return;
+    }
+    select.value = state.storeId; // until the new store exists
+    const name = prompt(t('newStorePrompt'), '');
+    if (name && name.trim()) await createStore(name);
   }
 
   function fillDeptSelect(select, value) {
@@ -1556,7 +1570,7 @@
       if (guess) $('#editDept').value = guess;
     });
 
-    $('#storeSelect').addEventListener('change', (e) => { setStore(e.target.value); renderMain(); });
+    $('#storeSelect').addEventListener('change', pickStore);
     $('#historySearch').addEventListener('input', renderHistory);
     $('#finishTrip').addEventListener('click', finishTrip);
     $('#tripForm').addEventListener('submit', confirmTrip);
