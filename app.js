@@ -1,0 +1,820 @@
+(() => {
+  'use strict';
+
+  const CFG = window.KAUPPALISTA;
+  const LS = { code: 'kauppalista.code', lang: 'kauppalista.lang', store: 'kauppalista.store' };
+  const POLL_MS = 4000;
+
+  // ---------------------------------------------------------------- helpers
+
+  const $ = (sel, root = document) => root.querySelector(sel);
+
+  function el(tag, attrs = {}, ...children) {
+    const node = document.createElement(tag);
+    for (const [key, value] of Object.entries(attrs)) {
+      if (value === undefined || value === null || value === false) continue;
+      if (key === 'class') node.className = value;
+      else if (key === 'text') node.textContent = value;
+      else if (key === 'html') node.innerHTML = value; // only for our own static icons
+      else if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
+      else if (key === 'dataset') Object.assign(node.dataset, value);
+      else node.setAttribute(key, value === true ? '' : value);
+    }
+    for (const child of children.flat()) {
+      if (child === null || child === undefined || child === false) continue;
+      node.append(child instanceof Node ? child : document.createTextNode(String(child)));
+    }
+    return node;
+  }
+
+  const ICON = {
+    edit: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"/></svg>',
+    trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
+    plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+    check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>',
+    close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+    grip: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="3.5"/></svg>',
+  };
+
+  // ------------------------------------------------------------------ i18n
+
+  let lang = localStorage.getItem(LS.lang) === 'en' ? 'en' : 'fi';
+
+  function t(key, ...args) {
+    const value = I18N[lang][key] ?? I18N.fi[key] ?? key;
+    return typeof value === 'function' ? value(...args) : value;
+  }
+
+  function applyStaticTexts() {
+    document.documentElement.lang = lang;
+    document.title = t('appTitle');
+    for (const node of document.querySelectorAll('[data-i18n]')) node.textContent = t(node.dataset.i18n);
+    for (const node of document.querySelectorAll('[data-i18n-placeholder]')) node.placeholder = t(node.dataset.i18nPlaceholder);
+    for (const node of document.querySelectorAll('[data-i18n-aria]')) node.setAttribute('aria-label', t(node.dataset.i18nAria));
+  }
+
+  // ------------------------------------------------------------- list code
+
+  function newCode() {
+    const bytes = new Uint8Array(18);
+    crypto.getRandomValues(bytes);
+    return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  // Reads #lista=<code> from the address, stores it and returns whether a new list was opened.
+  function readCodeFromHash() {
+    const match = location.hash.match(/lista=([^&]+)/);
+    if (!match) return false;
+    const fromLink = decodeURIComponent(match[1]).trim();
+    history.replaceState(null, '', location.pathname + location.search);
+    if (fromLink.length < 16) return false;
+    const changed = localStorage.getItem(LS.code) !== fromLink;
+    localStorage.setItem(LS.code, fromLink);
+    return changed;
+  }
+
+  function ensureCode() {
+    let value = localStorage.getItem(LS.code);
+    if (!value || value.length < 16) {
+      value = newCode();
+      localStorage.setItem(LS.code, value);
+    }
+    return value;
+  }
+
+  let code = '';
+
+  // ---------------------------------------------------------------- backend
+
+  async function rpc(name, args = {}) {
+    const headers = { apikey: CFG.key, 'Content-Type': 'application/json' };
+    if (CFG.key.startsWith('eyJ')) headers.Authorization = `Bearer ${CFG.key}`;
+    const res = await fetch(`${CFG.url}/rest/v1/rpc/${name}`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ p_code: code, ...args }),
+    });
+    if (!res.ok) {
+      let message = `HTTP ${res.status}`;
+      try { message = (await res.json()).message || message; } catch { /* keep status */ }
+      throw new Error(message);
+    }
+    const text = await res.text();
+    return text ? JSON.parse(text) : null;
+  }
+
+  // ------------------------------------------------------------------ state
+
+  const state = {
+    items: [],
+    departments: [],
+    stores: [],
+    history: [],
+    archives: [],
+    storeId: localStorage.getItem(LS.store) || '',
+    orderStoreId: '',
+    loaded: false,
+  };
+  let busy = 0;
+  let editingId = null;
+
+  const deptName = (d) => d.name || t('dept')[d.preset] || d.preset || '?';
+  const deptById = (id) => state.departments.find((d) => d.id === id);
+  const activeNames = () => new Set(state.items.filter((i) => !i.done).map((i) => i.name.toLowerCase()));
+
+  // Departments in walking order: the store's saved order first, then any department it does not know yet.
+  function orderedDepartments(storeId) {
+    const store = state.stores.find((s) => s.id === storeId);
+    if (!store) return state.departments.slice();
+    const seen = new Set();
+    const out = [];
+    for (const id of store.department_ids) {
+      const d = deptById(id);
+      if (d && !seen.has(id)) { out.push(d); seen.add(id); }
+    }
+    for (const d of state.departments) if (!seen.has(d.id)) out.push(d);
+    return out;
+  }
+
+  // ------------------------------------------------------------------ toast
+
+  let toastTimer;
+  function toast(message) {
+    const node = $('#toast');
+    node.textContent = message;
+    node.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { node.hidden = true; }, 3200);
+  }
+
+  async function mutate(fn) {
+    busy++;
+    try {
+      return await fn();
+    } catch (err) {
+      console.error(err);
+      toast(t('errorNetwork'));
+      await loadAll().catch(() => {});
+      return undefined;
+    } finally {
+      busy--;
+    }
+  }
+
+  // ---------------------------------------------------------------- loading
+
+  async function loadItems() {
+    const items = await rpc('get_items');
+    const changed = JSON.stringify(items) !== JSON.stringify(state.items);
+    state.items = items;
+    return changed;
+  }
+
+  async function loadDepartments() {
+    const [departments, stores] = await Promise.all([rpc('get_departments'), rpc('get_stores')]);
+    const changed = JSON.stringify([departments, stores]) !== JSON.stringify([state.departments, state.stores]);
+    state.departments = departments;
+    state.stores = stores;
+    if (state.storeId && !stores.some((s) => s.id === state.storeId)) setStore('');
+    return changed;
+  }
+
+  async function loadHistory() {
+    const history = await rpc('get_history');
+    const changed = JSON.stringify(history) !== JSON.stringify(state.history);
+    state.history = history;
+    return changed;
+  }
+
+  async function loadAll() {
+    await loadDepartments();
+    await Promise.all([loadItems(), loadHistory()]);
+    state.loaded = true;
+    renderAll();
+  }
+
+  let pollCount = 0;
+  async function poll() {
+    if (document.hidden || busy > 0 || !state.loaded || document.body.classList.contains('is-dragging')) return;
+    pollCount++;
+    try {
+      let changed = await loadItems();
+      if (pollCount % 5 === 0) {
+        const deps = await loadDepartments();
+        const hist = await loadHistory();
+        changed = changed || deps || hist;
+        if (deps && $('#storesDialog').open) renderStoresDialog();
+      }
+      if (changed && busy === 0) renderMain();
+    } catch (err) {
+      console.warn('poll failed', err);
+    }
+  }
+
+  // -------------------------------------------------------------- rendering
+
+  function renderAll() {
+    applyStaticTexts();
+    renderMain();
+    if ($('#storesDialog').open) renderStoresDialog();
+    if ($('#archiveDialog').open) renderArchives();
+  }
+
+  function renderMain() {
+    renderStoreSelect();
+    fillDeptSelect($('#addDept'), $('#addDept').value);
+    renderList();
+    renderHistory();
+  }
+
+  function renderStoreSelect() {
+    const select = $('#storeSelect');
+    select.replaceChildren(
+      el('option', { value: '', text: t('defaultOrder') }),
+      ...state.stores.map((s) => el('option', { value: s.id, text: s.name })),
+    );
+    select.value = state.storeId;
+  }
+
+  function fillDeptSelect(select, value) {
+    select.replaceChildren(
+      el('option', { value: '', text: `— ${t('other')} —` }),
+      ...orderedDepartments(state.storeId).map((d) => el('option', { value: d.id, text: deptName(d) })),
+    );
+    select.value = deptById(value) ? value : '';
+  }
+
+  function renderList() {
+    const list = $('#list');
+    const total = state.items.length;
+    const done = state.items.filter((i) => i.done).length;
+    $('#progress').textContent = total ? t('progress', done, total) : '';
+    $('#listBadge').textContent = total - done || '';
+    $('#doneActions').hidden = done === 0;
+
+    if (!state.loaded) {
+      list.replaceChildren(el('p', { class: 'empty', text: t('loading') }));
+      return;
+    }
+    if (!total) {
+      list.replaceChildren(el('p', { class: 'empty', text: t('emptyList') }));
+      return;
+    }
+
+    const groups = orderedDepartments(state.storeId).map((d) => ({ id: d.id, name: deptName(d), items: [] }));
+    const other = { id: '', name: t('other'), items: [], other: true };
+    const byId = new Map(groups.map((g) => [g.id, g]));
+    for (const item of state.items) (byId.get(item.department_id) || other).items.push(item);
+    groups.push(other);
+
+    const sections = [];
+    for (const group of groups) {
+      if (!group.items.length) continue;
+      group.items.sort((a, b) => Number(a.done) - Number(b.done) || a.created_at.localeCompare(b.created_at));
+      const bought = group.items.filter((i) => i.done).length;
+      sections.push(el('section', { class: `group${group.other ? ' other' : ''}${bought === group.items.length ? ' all-done' : ''}` },
+        el('h2', {}, el('span', { text: group.name }), el('span', { class: 'count', text: `${bought}/${group.items.length}` })),
+        el('ul', { class: 'items' }, group.items.map(renderItem)),
+      ));
+    }
+    list.replaceChildren(...sections);
+  }
+
+  function renderItem(item) {
+    const checkbox = el('input', { type: 'checkbox', checked: item.done, onchange: (e) => toggleDone(item.id, e.target.checked) });
+    return el('li', { class: `item${item.done ? ' done' : ''}`, dataset: { id: item.id } },
+      el('label', {},
+        checkbox,
+        el('span', { class: 'name', text: item.name }),
+        item.qty ? el('span', { class: 'qty', text: item.qty }) : null,
+      ),
+      el('button', { type: 'button', class: 'icon-btn', 'aria-label': t('edit', item.name), html: ICON.edit, onclick: () => openEdit(item.id) }),
+    );
+  }
+
+  function renderHistory() {
+    const list = $('#history');
+    const query = $('#historySearch').value.trim().toLowerCase();
+    const onList = activeNames();
+    $('#historyNames').replaceChildren(...state.history.map((h) => el('option', { value: h.name })));
+
+    if (!state.history.length) {
+      list.replaceChildren(el('li', { class: 'muted small', text: t('historyEmpty') }));
+      return;
+    }
+    const rows = state.history.filter((h) => !query || h.name.toLowerCase().includes(query));
+    if (!rows.length) {
+      list.replaceChildren(el('li', { class: 'muted small', text: t('historyNoMatch') }));
+      return;
+    }
+    list.replaceChildren(...rows.map((h) => {
+      const isOn = onList.has(h.name.toLowerCase());
+      const dept = deptById(h.department_id);
+      const meta = [h.qty, dept ? deptName(dept) : t('other'), isOn ? t('onList') : t('times', h.times)].filter(Boolean).join(' · ');
+      return el('li', { class: isOn ? 'on-list' : '' },
+        el('button', { type: 'button', class: 'hist-add', onclick: () => addFromHistory(h) },
+          el('span', { class: 'hist-plus', html: isOn ? ICON.check : ICON.plus }),
+          el('span', { class: 'hist-text' },
+            el('span', { class: 'hist-name', text: h.name }),
+            el('span', { class: 'hist-meta', text: meta }),
+          ),
+        ),
+        el('button', { type: 'button', class: 'icon-btn forget', 'aria-label': t('forget', h.name), html: ICON.close, onclick: () => forgetHistory(h) }),
+      );
+    }));
+  }
+
+  // ---------------------------------------------------------------- actions
+
+  function setStore(id) {
+    state.storeId = id;
+    if (id) localStorage.setItem(LS.store, id);
+    else localStorage.removeItem(LS.store);
+  }
+
+  async function addItem(name, qty, departmentId) {
+    name = name.trim();
+    if (!name) return false;
+    if (activeNames().has(name.toLowerCase())) {
+      toast(t('alreadyOnList', name));
+      return false;
+    }
+    const ok = await mutate(async () => {
+      const id = await rpc('add_item', { p_name: name, p_qty: qty || null, p_department_id: departmentId || null });
+      state.items.push({ id, name, qty: qty || null, department_id: departmentId || null, done: false, created_at: new Date().toISOString() });
+      renderList();
+      renderHistory();
+      await Promise.all([loadItems(), loadHistory()]);
+      return true;
+    });
+    renderMain();
+    return Boolean(ok);
+  }
+
+  async function addFromHistory(h) {
+    const dept = deptById(h.department_id) ? h.department_id : null;
+    await addItem(h.name, h.qty, dept);
+  }
+
+  async function forgetHistory(h) {
+    if (!confirm(t('forgetConfirm', h.name))) return;
+    await mutate(async () => {
+      await rpc('forget_history', { p_name: h.name });
+      state.history = state.history.filter((x) => x !== h);
+      renderHistory();
+    });
+  }
+
+  async function toggleDone(id, done) {
+    const item = state.items.find((i) => i.id === id);
+    if (!item) return;
+    item.done = done;
+    renderList();
+    await mutate(() => rpc('set_done', { p_id: id, p_done: done }));
+  }
+
+  async function finishTrip() {
+    const done = state.items.filter((i) => i.done).length;
+    if (!done || !confirm(t('finishConfirm', done))) return;
+    await mutate(async () => {
+      await rpc('archive_done', { p_store_id: state.storeId || null });
+      state.items = state.items.filter((i) => !i.done);
+      renderMain();
+      toast(t('tripSaved'));
+    });
+  }
+
+  async function clearDone() {
+    const done = state.items.filter((i) => i.done).length;
+    if (!done || !confirm(t('clearConfirm', done))) return;
+    await mutate(async () => {
+      await rpc('clear_done');
+      state.items = state.items.filter((i) => !i.done);
+      await loadHistory();
+      renderMain();
+    });
+  }
+
+  // ------------------------------------------------------------ edit dialog
+
+  function openEdit(id) {
+    const item = state.items.find((i) => i.id === id);
+    if (!item) return;
+    editingId = id;
+    $('#editName').value = item.name;
+    $('#editQty').value = item.qty || '';
+    fillDeptSelect($('#editDept'), item.department_id);
+    $('#editDialog').showModal();
+  }
+
+  async function saveEdit(event) {
+    event.preventDefault();
+    const item = state.items.find((i) => i.id === editingId);
+    const name = $('#editName').value.trim();
+    if (!item || !name) return;
+    const qty = $('#editQty').value.trim() || null;
+    const departmentId = $('#editDept').value || null;
+    $('#editDialog').close();
+    Object.assign(item, { name, qty, department_id: departmentId });
+    renderList();
+    await mutate(async () => {
+      await rpc('update_item', { p_id: item.id, p_name: name, p_qty: qty, p_department_id: departmentId });
+      await loadHistory();
+      renderHistory();
+    });
+  }
+
+  async function deleteEdited() {
+    const id = editingId;
+    $('#editDialog').close();
+    state.items = state.items.filter((i) => i.id !== id);
+    renderList();
+    renderHistory();
+    await mutate(() => rpc('remove_item', { p_id: id }));
+  }
+
+  // ------------------------------------------- stores and departments dialog
+
+  function renderStoresDialog() {
+    if (state.orderStoreId && !state.stores.some((s) => s.id === state.orderStoreId)) state.orderStoreId = '';
+    const select = $('#orderStore');
+    select.replaceChildren(
+      el('option', { value: '', text: t('defaultOrder') }),
+      ...state.stores.map((s) => el('option', { value: s.id, text: s.name })),
+    );
+    select.value = state.orderStoreId;
+
+    const ordered = orderedDepartments(state.orderStoreId);
+    $('#deptOrder').replaceChildren(...ordered.map((d, index) => {
+      const name = deptName(d);
+      return el('li', { dataset: { id: d.id } },
+        el('button', { type: 'button', class: 'icon-btn drag-handle', 'aria-label': t('dragHandle', name), html: ICON.grip }),
+        el('span', { class: 'num', text: `${index + 1}.` }),
+        el('span', { class: 'label', text: name }),
+        el('button', { type: 'button', class: 'icon-btn', 'aria-label': t('rename', name), html: ICON.edit, onclick: () => renameDepartment(d) }),
+        el('button', { type: 'button', class: 'icon-btn danger', 'aria-label': t('remove', name), html: ICON.trash, onclick: () => removeDepartment(d) }),
+      );
+    }));
+
+    $('#storeList').replaceChildren(...(state.stores.length
+      ? state.stores.map((s) => el('li', {},
+        el('span', { class: 'label', text: s.name }),
+        el('button', { type: 'button', class: 'icon-btn', 'aria-label': t('rename', s.name), html: ICON.edit, onclick: () => renameStore(s) }),
+        el('button', { type: 'button', class: 'icon-btn danger', 'aria-label': t('remove', s.name), html: ICON.trash, onclick: () => removeStore(s) }),
+      ))
+      : [el('li', { class: 'empty-note small', text: t('noStores') })]));
+  }
+
+  async function saveOrder(ids) {
+    const storeId = state.orderStoreId;
+    if (storeId) {
+      const store = state.stores.find((s) => s.id === storeId);
+      if (store) store.department_ids = ids;
+    } else {
+      ids.forEach((id, index) => { const d = deptById(id); if (d) d.position = index + 1; });
+      state.departments.sort((a, b) => a.position - b.position);
+    }
+    renderStoresDialog();
+    renderMain();
+    await mutate(() => (storeId
+      ? rpc('set_store_order', { p_store_id: storeId, p_ids: ids })
+      : rpc('set_department_order', { p_ids: ids })));
+  }
+
+  async function renameDepartment(d) {
+    const name = prompt(t('renamePrompt'), deptName(d));
+    if (!name || !name.trim() || name.trim() === deptName(d)) return;
+    await mutate(async () => {
+      await rpc('rename_department', { p_id: d.id, p_name: name.trim() });
+      await loadDepartments();
+      renderStoresDialog();
+      renderMain();
+    });
+  }
+
+  async function removeDepartment(d) {
+    if (!confirm(t('deleteDeptConfirm', deptName(d)))) return;
+    await mutate(async () => {
+      await rpc('remove_department', { p_id: d.id });
+      await Promise.all([loadDepartments(), loadItems(), loadHistory()]);
+      renderStoresDialog();
+      renderMain();
+    });
+  }
+
+  async function addDepartment(event) {
+    event.preventDefault();
+    const input = $('#newDeptName');
+    const name = input.value.trim();
+    if (!name) return;
+    await mutate(async () => {
+      const id = await rpc('add_department', { p_name: name });
+      await loadDepartments();
+      // A new department goes last in the store being edited as well.
+      const store = state.stores.find((s) => s.id === state.orderStoreId);
+      if (store) {
+        const ids = orderedDepartments(store.id).map((d) => d.id);
+        await rpc('set_store_order', { p_store_id: store.id, p_ids: ids });
+        store.department_ids = ids;
+      }
+      input.value = '';
+      renderStoresDialog();
+      renderMain();
+      return id;
+    });
+  }
+
+  async function addStore(event) {
+    event.preventDefault();
+    const input = $('#newStoreName');
+    const name = input.value.trim();
+    if (!name) return;
+    await mutate(async () => {
+      const id = await rpc('add_store', { p_name: name });
+      await loadDepartments();
+      input.value = '';
+      state.orderStoreId = id;
+      setStore(id);
+      renderStoresDialog();
+      renderMain();
+    });
+  }
+
+  async function renameStore(s) {
+    const name = prompt(t('renamePrompt'), s.name);
+    if (!name || !name.trim() || name.trim() === s.name) return;
+    await mutate(async () => {
+      await rpc('rename_store', { p_id: s.id, p_name: name.trim() });
+      await loadDepartments();
+      renderStoresDialog();
+      renderMain();
+    });
+  }
+
+  async function removeStore(s) {
+    if (!confirm(t('deleteStoreConfirm', s.name))) return;
+    await mutate(async () => {
+      await rpc('remove_store', { p_id: s.id });
+      await loadDepartments();
+      renderStoresDialog();
+      renderMain();
+    });
+  }
+
+  // Drag and drop with pointer events (works with mouse, touch and pen) plus arrow keys.
+  function makeSortable(list, onDrop) {
+    list.addEventListener('pointerdown', (event) => {
+      const handle = event.target.closest('.drag-handle');
+      if (!handle || event.button > 0) return;
+      const row = handle.closest('li');
+      const pointerId = event.pointerId;
+      event.preventDefault();
+      row.classList.add('dragging');
+      document.body.classList.add('is-dragging');
+      const scroller = list.closest('.sheet-body');
+      const before = [...list.children].map((c) => c.dataset.id).join();
+
+      // Moving the row in the DOM releases pointer capture, so listen on the whole window.
+      const onMove = (ev) => {
+        if (ev.pointerId !== pointerId) return;
+        const y = ev.clientY;
+        let next = null;
+        for (const sibling of list.children) {
+          if (sibling === row) continue;
+          const box = sibling.getBoundingClientRect();
+          if (y < box.top + box.height / 2) { next = sibling; break; }
+        }
+        if (next !== row.nextElementSibling) list.insertBefore(row, next);
+        if (scroller) {
+          const box = scroller.getBoundingClientRect();
+          if (y < box.top + 40) scroller.scrollTop -= 12;
+          else if (y > box.bottom - 40) scroller.scrollTop += 12;
+        }
+      };
+      const onEnd = (ev) => {
+        if (ev.pointerId !== pointerId) return;
+        if (ev.type === 'pointerup') onMove(ev);
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onEnd);
+        window.removeEventListener('pointercancel', onEnd);
+        row.classList.remove('dragging');
+        document.body.classList.remove('is-dragging');
+        const ids = [...list.children].map((c) => c.dataset.id);
+        if (ids.join() !== before) onDrop(ids);
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onEnd);
+      window.addEventListener('pointercancel', onEnd);
+    });
+
+    list.addEventListener('keydown', (event) => {
+      const handle = event.target.closest('.drag-handle');
+      if (!handle || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
+      event.preventDefault();
+      const row = handle.closest('li');
+      const ids = [...list.children].map((c) => c.dataset.id);
+      const from = ids.indexOf(row.dataset.id);
+      const to = event.key === 'ArrowUp' ? from - 1 : from + 1;
+      if (to < 0 || to >= ids.length) return;
+      ids.splice(to, 0, ids.splice(from, 1)[0]);
+      onDrop(ids).then(() => $(`#deptOrder li[data-id="${row.dataset.id}"] .drag-handle`)?.focus());
+    });
+  }
+
+  // ----------------------------------------------------------- past lists
+
+  const dateFormat = () => new Intl.DateTimeFormat(lang === 'fi' ? 'fi-FI' : 'en-GB', {
+    weekday: 'short', day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit',
+  });
+
+  async function openArchive() {
+    $('#archiveList').replaceChildren(el('p', { class: 'muted', text: t('loading') }));
+    $('#archiveDialog').showModal();
+    try {
+      state.archives = await rpc('get_archives');
+      renderArchives();
+    } catch (err) {
+      console.error(err);
+      $('#archiveList').replaceChildren(el('p', { class: 'muted', text: t('errorNetwork') }));
+    }
+  }
+
+  function renderArchives() {
+    const box = $('#archiveList');
+    if (!state.archives.length) {
+      box.replaceChildren(el('p', { class: 'muted', text: t('archiveEmpty') }));
+      return;
+    }
+    const format = dateFormat();
+    box.replaceChildren(...state.archives.map((a) => el('details', { class: 'archive' },
+      el('summary', {},
+        el('span', { class: 'when', text: format.format(new Date(a.created_at)) }),
+        el('span', { class: 'muted small', text: `${a.store_name || t('noStore')} · ${t('itemCount', a.items.length)}` }),
+      ),
+      el('ul', {}, a.items.map((i) => el('li', {}, i.name, i.qty ? el('span', { class: 'qty', text: i.qty }) : null))),
+      el('div', { class: 'row' },
+        el('button', { type: 'button', class: 'btn primary', onclick: () => restoreArchive(a) },
+          el('span', { html: ICON.plus }), t('addAllToList')),
+        el('button', { type: 'button', class: 'btn danger', text: t('delete'), onclick: () => removeArchive(a) }),
+      ),
+    )));
+  }
+
+  async function restoreArchive(a) {
+    const onList = activeNames();
+    const toAdd = [];
+    for (const i of a.items) {
+      const key = i.name.toLowerCase();
+      if (onList.has(key)) continue;
+      onList.add(key);
+      toAdd.push(i);
+    }
+    await mutate(async () => {
+      for (const i of toAdd) {
+        await rpc('add_item', { p_name: i.name, p_qty: i.qty, p_department_id: deptById(i.department_id) ? i.department_id : null });
+      }
+      await Promise.all([loadItems(), loadHistory()]);
+      renderMain();
+      toast(t('addedN', toAdd.length));
+    });
+  }
+
+  async function removeArchive(a) {
+    if (!confirm(t('deleteArchiveConfirm'))) return;
+    await mutate(async () => {
+      await rpc('remove_archive', { p_id: a.id });
+      state.archives = state.archives.filter((x) => x.id !== a.id);
+      renderArchives();
+      await loadHistory();
+      renderHistory();
+    });
+  }
+
+  // ----------------------------------------------------------------- share
+
+  function shareUrl() {
+    return `${location.origin}${location.pathname}#lista=${encodeURIComponent(code)}`;
+  }
+
+  function openShare() {
+    $('#shareLink').value = shareUrl();
+    $('#nativeShare').hidden = !navigator.share;
+    $('#shareDialog').showModal();
+  }
+
+  async function copyLink() {
+    const input = $('#shareLink');
+    try {
+      await navigator.clipboard.writeText(input.value);
+    } catch {
+      input.select();
+      document.execCommand('copy');
+    }
+    toast(t('copied'));
+  }
+
+  // ------------------------------------------------------------------ setup
+
+  function setView(view) {
+    $('.layout').dataset.view = view;
+    $('#tabList').setAttribute('aria-selected', String(view === 'list'));
+    $('#tabHistory').setAttribute('aria-selected', String(view === 'history'));
+  }
+
+  function bindEvents() {
+    let deptTouched = false;
+    const nameInput = $('#addName');
+
+    nameInput.addEventListener('input', () => {
+      const match = state.history.find((h) => h.name.toLowerCase() === nameInput.value.trim().toLowerCase());
+      if (match && !deptTouched) $('#addDept').value = deptById(match.department_id) ? match.department_id : '';
+      if (match && !$('#addQty').value) $('#addQty').placeholder = match.qty || t('qtyPlaceholder');
+      else if (!match) $('#addQty').placeholder = t('qtyPlaceholder');
+    });
+    $('#addDept').addEventListener('change', () => { deptTouched = true; });
+    $('#addForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const name = nameInput.value;
+      const qty = $('#addQty').value.trim();
+      const added = await addItem(name, qty, $('#addDept').value);
+      if (added) {
+        nameInput.value = '';
+        $('#addQty').value = '';
+        $('#addQty').placeholder = t('qtyPlaceholder');
+        $('#addDept').value = '';
+        deptTouched = false;
+      }
+      nameInput.focus();
+    });
+
+    $('#storeSelect').addEventListener('change', (e) => { setStore(e.target.value); renderMain(); });
+    $('#historySearch').addEventListener('input', renderHistory);
+    $('#finishTrip').addEventListener('click', finishTrip);
+    $('#clearDone').addEventListener('click', clearDone);
+    $('#tabList').addEventListener('click', () => setView('list'));
+    $('#tabHistory').addEventListener('click', () => setView('history'));
+
+    $('#openStores').addEventListener('click', () => {
+      state.orderStoreId = state.storeId;
+      renderStoresDialog();
+      $('#storesDialog').showModal();
+    });
+    $('#orderStore').addEventListener('change', (e) => { state.orderStoreId = e.target.value; renderStoresDialog(); });
+    $('#addDeptForm').addEventListener('submit', addDepartment);
+    $('#addStoreForm').addEventListener('submit', addStore);
+    makeSortable($('#deptOrder'), saveOrder);
+
+    $('#openArchive').addEventListener('click', openArchive);
+    $('#openShare').addEventListener('click', openShare);
+    $('#copyLink').addEventListener('click', copyLink);
+    $('#nativeShare').addEventListener('click', () => {
+      navigator.share({ title: t('appTitle'), text: t('shareMessage'), url: shareUrl() }).catch(() => {});
+    });
+
+    $('#editForm').addEventListener('submit', saveEdit);
+    $('#editDelete').addEventListener('click', deleteEdited);
+
+    for (const dialog of document.querySelectorAll('dialog')) {
+      let downOnBackdrop = false;
+      dialog.addEventListener('pointerdown', (e) => { downOnBackdrop = e.target === dialog; });
+      dialog.addEventListener('click', (e) => {
+        if ((e.target === dialog && downOnBackdrop) || e.target.closest('[data-close]')) dialog.close();
+      });
+    }
+
+    $('#langToggle').addEventListener('click', () => {
+      lang = lang === 'fi' ? 'en' : 'fi';
+      localStorage.setItem(LS.lang, lang);
+      renderAll();
+    });
+
+    window.addEventListener('hashchange', () => {
+      if (readCodeFromHash()) {
+        code = ensureCode();
+        setStore('');
+        toast(t('joined'));
+        loadAll().catch(() => toast(t('errorNetwork')));
+      }
+    });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+    setInterval(poll, POLL_MS);
+  }
+
+  function start() {
+    const joined = readCodeFromHash();
+    code = ensureCode();
+    if (joined) setStore('');
+    applyStaticTexts();
+    renderList();
+    bindEvents();
+    loadAll()
+      .then(() => { if (joined) toast(t('joined')); })
+      .catch((err) => { console.error(err); toast(t('errorNetwork')); });
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js').catch((err) => console.warn('service worker', err));
+    }
+  }
+
+  start();
+})();

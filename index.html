@@ -2,22 +2,169 @@
 <html lang="fi">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Kauppalista</title>
-  <style>
-    body {
-      margin: 0;
-      font-family: system-ui, sans-serif;
-    }
-    h1 {
-      margin: 0;
-      padding: 1rem;
-      text-align: center;
-      font-size: 4rem;
-    }
-  </style>
+  <meta name="theme-color" content="#2f8f5b">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Kauppalista">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/favicon.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <h1>Kauppalista</h1>
+  <header class="topbar">
+    <div class="brand">
+      <img src="icons/favicon.png" alt="" width="32" height="32">
+      <h1 data-i18n="appTitle">Kauppalista</h1>
+    </div>
+    <label class="store-picker">
+      <span data-i18n="store">Kauppa</span>
+      <select id="storeSelect"></select>
+    </label>
+    <nav class="actions">
+      <button type="button" class="btn ghost" id="openStores" data-i18n-aria="menuStores">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+        <span data-i18n="menuStores">Kaupat ja osastot</span>
+      </button>
+      <button type="button" class="btn ghost" id="openArchive" data-i18n-aria="menuArchive">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v13H4zM3 3h18v4H3zM10 11h4"/></svg>
+        <span data-i18n="menuArchive">Vanhat listat</span>
+      </button>
+      <button type="button" class="btn ghost" id="openShare" data-i18n-aria="menuShare">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>
+        <span data-i18n="menuShare">Jaa lista</span>
+      </button>
+      <button type="button" class="btn ghost lang" id="langToggle" data-i18n="languageSwitch" data-i18n-aria="languageLabel">In English</button>
+    </nav>
+  </header>
+
+  <div class="tabs" role="tablist">
+    <button type="button" role="tab" id="tabList" aria-selected="true" aria-controls="listPane"><span data-i18n="tabList">Lista</span> <span class="badge" id="listBadge"></span></button>
+    <button type="button" role="tab" id="tabHistory" aria-selected="false" aria-controls="historyPane" data-i18n="tabHistory">Aiemmin ostetut</button>
+  </div>
+
+  <main class="layout" data-view="list">
+    <section class="pane list-pane" id="listPane" role="tabpanel" aria-labelledby="tabList">
+      <form class="add-form" id="addForm" autocomplete="off">
+        <input id="addName" class="add-name" type="text" required maxlength="100" enterkeyhint="done" list="historyNames"
+               data-i18n-placeholder="addPlaceholder" data-i18n-aria="addPlaceholder" placeholder="Lisää ostos…">
+        <input id="addQty" class="add-qty" type="text" maxlength="30" enterkeyhint="done"
+               data-i18n-placeholder="qtyPlaceholder" data-i18n-aria="qty" placeholder="Määrä">
+        <select id="addDept" class="add-dept" data-i18n-aria="department"></select>
+        <button type="submit" class="btn primary">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          <span data-i18n="add">Lisää</span>
+        </button>
+        <datalist id="historyNames"></datalist>
+      </form>
+
+      <div class="list-head">
+        <span id="progress" class="muted"></span>
+      </div>
+      <div id="list" class="list" aria-live="polite"></div>
+
+      <div class="done-actions" id="doneActions" hidden>
+        <button type="button" class="btn primary" id="finishTrip">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>
+          <span data-i18n="finishTrip">Kauppareissu valmis</span>
+        </button>
+        <button type="button" class="btn ghost" id="clearDone" data-i18n="clearDone">Poista ostetut</button>
+      </div>
+    </section>
+
+    <aside class="pane history-pane" id="historyPane" role="tabpanel" aria-labelledby="tabHistory">
+      <h2 data-i18n="history">Aiemmin ostetut</h2>
+      <p class="muted small" data-i18n="historyHint">Lisää listalle napauttamalla.</p>
+      <input id="historySearch" type="search" class="search" data-i18n-placeholder="historySearch" data-i18n-aria="historySearch" placeholder="Hae aiemmista…">
+      <ul id="history" class="history"></ul>
+    </aside>
+  </main>
+
+  <dialog id="storesDialog" class="sheet">
+    <div class="sheet-head">
+      <h2 data-i18n="menuStores">Kaupat ja osastot</h2>
+      <button type="button" class="icon-btn" data-close data-i18n-aria="close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="sheet-body">
+      <section>
+        <label class="field">
+          <span data-i18n="orderFor">Osastojärjestys</span>
+          <select id="orderStore"></select>
+        </label>
+        <p class="muted small" data-i18n="orderHint"></p>
+        <ul id="deptOrder" class="sortable"></ul>
+        <form class="inline-form" id="addDeptForm" autocomplete="off">
+          <input id="newDeptName" type="text" required maxlength="60" data-i18n-placeholder="newDepartmentPlaceholder" data-i18n-aria="newDepartment">
+          <button type="submit" class="btn" data-i18n="newDepartment">Uusi osasto</button>
+        </form>
+      </section>
+      <section>
+        <h3 data-i18n="stores">Kaupat</h3>
+        <ul id="storeList" class="plain-list"></ul>
+        <form class="inline-form" id="addStoreForm" autocomplete="off">
+          <input id="newStoreName" type="text" required maxlength="60" data-i18n-placeholder="newStorePlaceholder" data-i18n-aria="newStore">
+          <button type="submit" class="btn" data-i18n="newStore">Uusi kauppa</button>
+        </form>
+      </section>
+    </div>
+  </dialog>
+
+  <dialog id="archiveDialog" class="sheet">
+    <div class="sheet-head">
+      <h2 data-i18n="menuArchive">Vanhat listat</h2>
+      <button type="button" class="icon-btn" data-close data-i18n-aria="close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="sheet-body" id="archiveList"></div>
+  </dialog>
+
+  <dialog id="shareDialog" class="sheet small-sheet">
+    <div class="sheet-head">
+      <h2 data-i18n="shareTitle">Jaa lista perheelle</h2>
+      <button type="button" class="icon-btn" data-close data-i18n-aria="close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="sheet-body">
+      <p data-i18n="shareText"></p>
+      <input id="shareLink" type="text" readonly class="share-link" aria-label="URL">
+      <div class="row">
+        <button type="button" class="btn primary" id="copyLink" data-i18n="copy">Kopioi linkki</button>
+        <button type="button" class="btn" id="nativeShare" data-i18n="shareNative" hidden>Jaa…</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="editDialog" class="sheet small-sheet">
+    <form method="dialog" id="editForm" autocomplete="off">
+      <div class="sheet-head">
+        <h2 data-i18n="editItem">Muokkaa ostosta</h2>
+        <button type="button" class="icon-btn" data-close data-i18n-aria="close">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div class="sheet-body">
+        <label class="field"><span data-i18n="name">Nimi</span><input id="editName" type="text" required maxlength="100"></label>
+        <label class="field"><span data-i18n="qty">Määrä</span><input id="editQty" type="text" maxlength="30"></label>
+        <label class="field"><span data-i18n="department">Osasto</span><select id="editDept"></select></label>
+        <div class="row spread">
+          <button type="button" class="btn danger" id="editDelete" data-i18n="delete">Poista</button>
+          <button type="submit" class="btn primary" data-i18n="save">Tallenna</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="config.js"></script>
+  <script src="i18n.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>
