@@ -2,7 +2,12 @@
   'use strict';
 
   const CFG = window.KAUPPALISTA;
-  const LS = { code: 'kauppalista.code', lang: 'kauppalista.lang', store: 'kauppalista.store' };
+  const LS = {
+    code: 'kauppalista.code', // the open household
+    households: 'kauppalista.households', // every household on this device
+    lang: 'kauppalista.lang',
+    store: 'kauppalista.store', // + ':' + household code
+  };
   const POLL_MS = 4000;
 
   // ---------------------------------------------------------------- helpers
@@ -33,6 +38,7 @@
     plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
     check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>',
     close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+    leave: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10"/></svg>',
     grip: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="3.5"/></svg>',
   };
 
@@ -53,7 +59,11 @@
     for (const node of document.querySelectorAll('[data-i18n-aria]')) node.setAttribute('aria-label', t(node.dataset.i18nAria));
   }
 
-  // ------------------------------------------------------------- list code
+  // ------------------------------------------------------------- households
+  //
+  // A household is one list code: its own list, stores, departments and past lists.
+  // This device remembers every household it belongs to; a household's name is shared
+  // with all its members through the database.
 
   function newCode() {
     const bytes = new Uint8Array(18);
@@ -61,39 +71,70 @@
     return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   }
 
-  // Reads #lista=<code> from the address, stores it and returns whether a new list was opened.
-  function readCodeFromHash() {
-    const match = location.hash.match(/lista=([^&]+)/);
-    if (!match) return false;
-    const fromLink = decodeURIComponent(match[1]).trim();
-    history.replaceState(null, '', location.pathname + location.search);
-    if (fromLink.length < 16) return false;
-    const changed = localStorage.getItem(LS.code) !== fromLink;
-    localStorage.setItem(LS.code, fromLink);
-    return changed;
+  const validCode = (c) => typeof c === 'string' && c.length >= 16 && !/[\s,]/.test(c);
+
+  function loadHouseholdCodes() {
+    let codes = [];
+    try { codes = JSON.parse(localStorage.getItem(LS.households) || '[]'); } catch { codes = []; }
+    if (!Array.isArray(codes)) codes = [];
+    const earlier = localStorage.getItem(LS.code); // the single list of the first version
+    if (validCode(earlier)) codes.unshift(earlier);
+    return [...new Set(codes.filter(validCode))];
   }
 
-  function ensureCode() {
-    let value = localStorage.getItem(LS.code);
-    if (!value || value.length < 16) {
-      value = newCode();
-      localStorage.setItem(LS.code, value);
-    }
-    return value;
-  }
-
+  let householdCodes = loadHouseholdCodes();
+  const householdNames = {}; // code -> shared name, or null when the household has none yet
   let code = '';
+
+  const storeKey = (c = code) => `${LS.store}:${c}`;
+
+  function saveHouseholds() {
+    localStorage.setItem(LS.households, JSON.stringify(householdCodes));
+    localStorage.setItem(LS.code, code);
+  }
+
+  function householdName(c = code) {
+    if (householdNames[c]) return householdNames[c];
+    return householdCodes.length > 1 ? t('householdNumber', householdCodes.indexOf(c) + 1) : t('defaultHousehold');
+  }
+
+  // Codes in an invite link (#lista=<code>), a link to all of a person's households
+  // (#ruokakunnat=<a>,<b>) or a bare code.
+  function codesIn(text) {
+    const one = text.match(/lista=([^&\s]+)/);
+    const many = text.match(/ruokakunnat=([^&\s]+)/);
+    const found = [];
+    if (one) found.push(decodeURIComponent(one[1]));
+    if (many) found.push(...decodeURIComponent(many[1]).split(','));
+    if (!one && !many) found.push(text);
+    return [...new Set(found.map((c) => c.trim()).filter(validCode))];
+  }
+
+  // Adds the given codes to this device; returns the ones that were new.
+  function addHouseholdCodes(codes) {
+    const added = codes.filter((c) => !householdCodes.includes(c));
+    householdCodes.push(...added);
+    return added;
+  }
 
   // ---------------------------------------------------------------- backend
 
-  async function rpc(name, args = {}) {
+  // Calls a database function for a household (the open one unless given). If the user
+  // switches household while the call runs, its result is thrown away as stale.
+  async function rpc(name, args = {}, forCode = code) {
+    const forOpen = forCode === code;
     const headers = { apikey: CFG.key, 'Content-Type': 'application/json' };
     if (CFG.key.startsWith('eyJ')) headers.Authorization = `Bearer ${CFG.key}`;
     const res = await fetch(`${CFG.url}/rest/v1/rpc/${name}`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ p_code: code, ...args }),
+      body: JSON.stringify({ p_code: forCode, ...args }),
     });
+    if (forOpen && forCode !== code) {
+      const stale = new Error('stale');
+      stale.stale = true;
+      throw stale;
+    }
     if (!res.ok) {
       let message = `HTTP ${res.status}`;
       try { message = (await res.json()).message || message; } catch { /* keep status */ }
@@ -103,6 +144,13 @@
     return text ? JSON.parse(text) : null;
   }
 
+  async function loadHouseholdName(c) {
+    const rows = await rpc('get_household', {}, c);
+    householdNames[c] = rows && rows[0] ? rows[0].name : null;
+  }
+
+  const loadHouseholdNames = () => Promise.all(householdCodes.map((c) => loadHouseholdName(c).catch(() => {})));
+
   // ------------------------------------------------------------------ state
 
   const state = {
@@ -111,7 +159,7 @@
     stores: [],
     history: [],
     archives: [],
-    storeId: localStorage.getItem(LS.store) || '',
+    storeId: '',
     orderStoreId: '',
     loaded: false,
   };
@@ -166,6 +214,7 @@
     try {
       return await fn();
     } catch (err) {
+      if (err.stale) return undefined; // the user switched household meanwhile
       console.error(err);
       toast(t('errorNetwork'));
       await loadAll().catch(() => {});
@@ -218,6 +267,9 @@
         const hist = await loadHistory();
         changed = changed || deps || hist;
         if (deps && $('#storesDialog').open) renderStoresDialog();
+        const before = householdNames[code];
+        await loadHouseholdName(code);
+        if (householdNames[code] !== before) renderHouseholds();
       }
       if (changed && busy === 0) renderMain();
     } catch (err) {
@@ -229,6 +281,7 @@
 
   function renderAll() {
     applyStaticTexts();
+    renderHouseholds();
     renderMain();
     if ($('#storesDialog').open) renderStoresDialog();
     if ($('#archiveDialog').open) renderArchives();
@@ -346,8 +399,8 @@
 
   function setStore(id) {
     state.storeId = id;
-    if (id) localStorage.setItem(LS.store, id);
-    else localStorage.removeItem(LS.store);
+    if (id) localStorage.setItem(storeKey(), id);
+    else localStorage.removeItem(storeKey());
   }
 
   async function addItem(name, qty, departmentId) {
@@ -717,6 +770,7 @@
   }
 
   function openShare() {
+    $('#shareTitle').textContent = t('shareTitle', householdName());
     $('#shareLink').value = shareUrl();
     $('#nativeShare').hidden = !navigator.share;
     $('#shareDialog').showModal();
@@ -729,6 +783,147 @@
     } catch {
       input.select();
       document.execCommand('copy');
+    }
+    toast(t('copied'));
+  }
+
+  // ------------------------------------------------------------- households
+
+  function renderHouseholds() {
+    $('#householdName').textContent = householdName();
+    $('#openHouseholds').setAttribute('aria-label', `${t('switchHousehold')}: ${householdName()}`);
+    if (!$('#householdsDialog').open) return;
+    $('#householdList').replaceChildren(...householdCodes.map((c) => {
+      const name = householdName(c);
+      const isOpen = c === code;
+      return el('li', { class: isOpen ? 'current' : '' },
+        el('button', { type: 'button', class: 'household-pick', 'aria-current': isOpen ? 'true' : null, onclick: () => pickHousehold(c) },
+          el('span', { class: 'emoji', 'aria-hidden': 'true', text: '🏠' }),
+          el('span', { class: 'label', text: name }),
+          isOpen ? el('span', { class: 'current-mark', html: ICON.check, title: t('openNow') }) : null,
+        ),
+        el('button', { type: 'button', class: 'icon-btn', 'aria-label': t('rename', name), html: ICON.edit, onclick: () => renameHousehold(c) }),
+        el('button', { type: 'button', class: 'icon-btn danger', 'aria-label': t('leave', name), html: ICON.leave, onclick: () => leaveHousehold(c) }),
+      );
+    }));
+  }
+
+  async function openHouseholds() {
+    $('#householdsDialog').showModal();
+    renderHouseholds();
+    await loadHouseholdNames();
+    renderHouseholds();
+  }
+
+  // Opens another household: its own list, stores, departments, past lists and suggestions.
+  async function switchHousehold(c) {
+    if (c === code) return;
+    code = c;
+    saveHouseholds();
+    Object.assign(state, {
+      items: [], departments: [], stores: [], history: [], archives: [],
+      storeId: localStorage.getItem(storeKey()) || '', orderStoreId: '', loaded: false,
+    });
+    $('#historySearch').value = '';
+    renderAll();
+    try {
+      await Promise.all([loadAll(), loadHouseholdName(c).then(renderHouseholds)]);
+    } catch (err) {
+      if (!err.stale) toast(t('errorNetwork'));
+    }
+  }
+
+  async function pickHousehold(c) {
+    $('#householdsDialog').close();
+    if (c !== code) {
+      await switchHousehold(c);
+      toast(t('switched', householdName()));
+    }
+  }
+
+  async function createHousehold(event) {
+    event.preventDefault();
+    const name = $('#newHouseholdName').value.trim();
+    if (!name) return;
+    const c = newCode();
+    await mutate(async () => {
+      await rpc('set_household_name', { p_name: name }, c);
+      householdNames[c] = name;
+      addHouseholdCodes([c]);
+      $('#newHouseholdName').value = '';
+      $('#householdsDialog').close();
+      await switchHousehold(c);
+      toast(t('created', name));
+    });
+  }
+
+  // Adds households from an invite link and opens the first of them.
+  async function joinHouseholds(codes) {
+    if (!codes.length) {
+      toast(t('joinInvalid'));
+      return false;
+    }
+    const added = addHouseholdCodes(codes);
+    saveHouseholds();
+    await Promise.all(codes.map((c) => loadHouseholdName(c).catch(() => {})));
+    if (codes[0] !== code) await switchHousehold(codes[0]);
+    else renderHouseholds();
+    if (added.length > 1) toast(t('householdsAdded', added.length));
+    else if (added.length === 1) toast(t('joinedNamed', householdName(added[0])));
+    else toast(t('switched', householdName()));
+    return true;
+  }
+
+  async function joinFromInput(event) {
+    event.preventDefault();
+    const input = $('#joinCode');
+    const ok = await joinHouseholds(codesIn(input.value.trim()));
+    if (ok) {
+      input.value = '';
+      $('#householdsDialog').close();
+    }
+  }
+
+  async function renameHousehold(c) {
+    const name = prompt(t('renamePrompt'), householdName(c));
+    if (!name || !name.trim() || name.trim() === householdName(c)) return;
+    await mutate(async () => {
+      await rpc('set_household_name', { p_name: name.trim() }, c);
+      householdNames[c] = name.trim();
+      renderHouseholds();
+    });
+  }
+
+  // Leaving only forgets the household on this device; its list stays for the other members.
+  async function leaveHousehold(c) {
+    if (!confirm(t('leaveConfirm', householdName(c)))) return;
+    householdCodes = householdCodes.filter((x) => x !== c);
+    localStorage.removeItem(storeKey(c));
+    delete householdNames[c];
+    if (!householdCodes.length) householdCodes.push(newCode());
+    if (c === code) {
+      code = '';
+      await switchHousehold(householdCodes[0]);
+    } else {
+      saveHouseholds();
+    }
+    renderHouseholds();
+  }
+
+  function devicesUrl() {
+    return `${location.origin}${location.pathname}#ruokakunnat=${householdCodes.map(encodeURIComponent).join(',')}`;
+  }
+
+  async function copyText(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const area = el('textarea', { readonly: true });
+      area.value = text;
+      document.body.append(area);
+      area.select();
+      document.execCommand('copy');
+      area.remove();
     }
     toast(t('copied'));
   }
@@ -829,28 +1024,56 @@
       renderAll();
     });
 
+    $('#openHouseholds').addEventListener('click', openHouseholds);
+    $('#newHouseholdForm').addEventListener('submit', createHousehold);
+    $('#joinForm').addEventListener('submit', joinFromInput);
+    $('#copyDevicesLink').addEventListener('click', () => copyText(devicesUrl()));
+
     window.addEventListener('hashchange', () => {
-      if (readCodeFromHash()) {
-        code = ensureCode();
-        setStore('');
-        toast(t('joined'));
-        loadAll().catch(() => toast(t('errorNetwork')));
-      }
+      if (!/lista=|ruokakunnat=/.test(location.hash)) return;
+      const codes = codesIn(location.hash);
+      history.replaceState(null, '', location.pathname + location.search);
+      joinHouseholds(codes);
     });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
     setInterval(poll, POLL_MS);
   }
 
   function start() {
-    const joined = readCodeFromHash();
-    code = ensureCode();
-    if (joined) setStore('');
+    // Households from an invite link in the address are added to this device.
+    let fromLink = [];
+    let added = [];
+    if (/lista=|ruokakunnat=/.test(location.hash)) {
+      fromLink = codesIn(location.hash);
+      history.replaceState(null, '', location.pathname + location.search);
+      added = addHouseholdCodes(fromLink);
+    }
+    code = fromLink[0] || localStorage.getItem(LS.code);
+    if (!householdCodes.includes(code)) code = householdCodes[0];
+    if (!code) {
+      code = newCode();
+      householdCodes.push(code);
+    }
+    saveHouseholds();
+    // The first version kept one store choice for the whole device.
+    const oldStore = localStorage.getItem(LS.store);
+    if (oldStore) {
+      if (!localStorage.getItem(storeKey())) localStorage.setItem(storeKey(), oldStore);
+      localStorage.removeItem(LS.store);
+    }
+    state.storeId = localStorage.getItem(storeKey()) || '';
+
     applyStaticTexts();
+    renderHouseholds();
     renderList();
     bindEvents();
-    loadAll()
-      .then(() => { if (joined) toast(t('joined')); })
-      .catch((err) => { console.error(err); toast(t('errorNetwork')); });
+    Promise.all([loadAll(), loadHouseholdNames()])
+      .then(() => {
+        renderHouseholds();
+        if (added.length > 1) toast(t('householdsAdded', added.length));
+        else if (added.length === 1) toast(t('joinedNamed', householdName(added[0])));
+      })
+      .catch((err) => { if (!err.stale) { console.error(err); toast(t('errorNetwork')); } });
 
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('sw.js').catch((err) => console.warn('service worker', err));
