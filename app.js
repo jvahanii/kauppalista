@@ -41,6 +41,7 @@
     edit: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"/></svg>',
     trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
     plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+    minus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>',
     check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>',
     close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
     leave: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10"/></svg>',
@@ -644,15 +645,57 @@
 
   function renderItem(item) {
     const checkbox = el('input', { type: 'checkbox', checked: item.done, onchange: (e) => toggleDone(item.id, e.target.checked) });
+    const steps = stepper(item);
     return el('li', { class: `item${item.done ? ' done' : ''}`, dataset: { id: item.id } },
       el('label', {},
         checkbox,
         emojiSpan(itemEmoji(item.name, item.department_id)),
         el('span', { class: 'name', text: item.name }),
-        item.qty ? el('span', { class: 'qty', text: item.qty }) : null,
+        item.qty && !steps ? el('span', { class: 'qty', text: item.qty }) : null,
       ),
+      steps,
       el('button', { type: 'button', class: 'icon-btn', 'aria-label': t('edit', item.name), html: ICON.edit, onclick: () => openEdit(item.id) }),
     );
+  }
+
+  // − quantity + beside an item not yet bought, when its quantity is a number (or none, which counts as 1).
+  function stepper(item) {
+    if (item.done || stepQty(item.qty, 1) === null) return null;
+    const less = stepQty(item.qty, -1);
+    return el('span', { class: 'stepper' },
+      el('button', {
+        type: 'button', class: 'icon-btn step-btn', dataset: { step: '-1' }, html: ICON.minus,
+        'aria-label': t('qtyLess', item.name), disabled: less === null, onclick: () => changeQty(item, -1),
+      }),
+      el('span', { class: `qty${item.qty ? '' : ' implied'}`, text: item.qty || '1', 'aria-live': 'polite' }),
+      el('button', {
+        type: 'button', class: 'icon-btn step-btn', dataset: { step: '1' }, html: ICON.plus,
+        'aria-label': t('qtyMore', item.name), onclick: () => changeQty(item, 1),
+      }));
+  }
+
+  // Taps are shown at once and saved together once they stop; meanwhile polling waits (busy).
+  const qtySaves = new Map();
+
+  function changeQty(item, dir) {
+    const qty = stepQty(item.qty, dir);
+    if (qty === null) return;
+    const refocus = document.activeElement && document.activeElement.classList.contains('step-btn');
+    item.qty = qty;
+    changeCount++;
+    renderList();
+    renderHistory();
+    if (refocus) $(`.item[data-id="${item.id}"] .step-btn[data-step="${dir}"]`)?.focus();
+    if (qtySaves.has(item.id)) clearTimeout(qtySaves.get(item.id));
+    else busy++;
+    qtySaves.set(item.id, setTimeout(async () => {
+      qtySaves.delete(item.id);
+      try {
+        await mutate(() => rpc('update_item', { p_id: item.id, p_name: item.name, p_qty: item.qty, p_department_id: item.department_id }));
+      } finally {
+        busy--;
+      }
+    }, 600));
   }
 
   function renderHistory() {
@@ -725,6 +768,22 @@
     const number = !Number.isInteger(n) && (cur.comma || lang === 'fi') ? String(n).replace('.', ',') : String(n);
     const unit = cur.unit || (add && add.unit) || '';
     return unit ? `${number} ${unit}` : number;
+  }
+
+  // Steps of a weight or volume for the − and + buttons; other units go one at a time.
+  const UNIT_STEPS = { g: 100, kg: 0.5, ml: 100, cl: 10, dl: 1, l: 0.5 };
+
+  // The quantity one step up (dir 1) or down (dir -1) for the − and + buttons.
+  // Null when it cannot go lower or is not a number ("iso pussi").
+  function stepQty(current, dir) {
+    const cur = current && current.trim() ? parseQty(current) : { n: 1, unit: '', comma: false };
+    if (!cur) return null;
+    const unit = cur.unit.toLowerCase();
+    const step = UNIT_STEPS[unit] || 1;
+    const n = Math.round((cur.n + dir * step) * 100) / 100;
+    if (n <= 0 || (COUNT_UNITS.has(unit) && n < 1)) return null;
+    const number = !Number.isInteger(n) && (cur.comma || lang === 'fi') ? String(n).replace('.', ',') : String(n);
+    return cur.unit ? `${number} ${cur.unit}` : number;
   }
 
   const activeItem = (name) => state.items.find((i) => !i.done && i.name.toLowerCase() === name.trim().toLowerCase());
