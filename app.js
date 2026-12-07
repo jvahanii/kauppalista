@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const CFG = window.OSTOSLISTA;
+  const CFG = window.OSTOSLISTA || window.KAUPPALISTA; // the old name, in case an old config.js is still cached
 
   // The app used to be called Kauppalista: its saved keys move over once, so nobody is logged out.
   for (const key of Object.keys(localStorage)) {
@@ -1448,6 +1448,51 @@
     const hasLink = Boolean($('#loginLink').value.trim());
     $('#loginSubmit').textContent = t(mode === 'name' ? 'continue' : hasLink ? 'loginJoin' : 'loginStart');
     $('#loginCancel').hidden = !loggedIn();
+    clearTimeout(memberLookupTimer);
+    memberLookupTimer = setTimeout(renderLoginMembers, 250);
+  }
+
+  // With a secret link on the login page, the household's members are shown, so someone
+  // joining on another device of their own picks their name and stays the same member.
+  let memberLookupTimer = 0;
+  let memberLookup = 0;
+
+  async function renderLoginMembers() {
+    const box = $('#loginMembers');
+    const link = loginMode === 'name' ? null : linkIn($('#loginLink').value);
+    const ticket = ++memberLookup;
+    if (!link || link.legacy) {
+      box.hidden = true;
+      return;
+    }
+    try {
+      const [members, household] = await Promise.all([
+        rpc('get_members', {}, link.secret),
+        rpc('get_household', {}, link.secret),
+      ]);
+      if (ticket !== memberLookup) return;
+      const seen = new Set();
+      const names = members.map((m) => m.name).filter((n) => {
+        const key = String(n || '').toLowerCase();
+        if (!key || n === '🔒' || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+      box.hidden = !names.length;
+      if (!names.length) return;
+      const shownName = household && household[0] && household[0].name !== '🔒' ? household[0].name : null;
+      $('#loginMembersTitle').textContent = t('loginMembersTitle', shownName);
+      $('#loginMemberPicks').replaceChildren(...names.map((n) => el('button', {
+        type: 'button', class: 'btn member-pick', text: n,
+        onclick: () => {
+          $('#loginName').value = n;
+          $('#loginForm').requestSubmit();
+        },
+      })));
+    } catch (err) {
+      if (ticket === memberLookup) box.hidden = true;
+      console.warn('members', err);
+    }
   }
 
   function hideLogin() {

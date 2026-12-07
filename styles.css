@@ -651,6 +651,11 @@ body.logged-out > :not(.login):not(.toast):not(script):not(dialog) { display: no
 }
 .lock-note { margin: 0; padding: 0.75rem; border-radius: 12px; background: var(--accent-soft); color: var(--text); }
 
+.login-members { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.75rem; border-radius: 12px; background: var(--surface-2); }
+.login-members p { margin: 0; }
+.member-picks { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.member-pick { border-radius: 999px; }
+
 .members { list-style: none; margin: 0 0 0.5rem; padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .members li {
   display: inline-flex; align-items: center; gap: 0.3rem;
