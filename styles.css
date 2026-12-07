@@ -76,6 +76,7 @@ button, input, select { font: inherit; color: inherit; }
 .btn.primary:hover { filter: brightness(1.06); }
 .btn.ghost { background: transparent; border-color: transparent; }
 .btn.ghost:hover { background: var(--surface-2); }
+.btn.small { min-height: 36px; font-size: 0.85rem; font-weight: 500; white-space: normal; text-align: left; }
 .btn.danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, transparent); background: transparent; }
 
 .icon-btn {
@@ -390,7 +391,8 @@ input:focus-visible, select:focus-visible, button:focus-visible {
 .hist-text { flex: 1; min-width: 0; }
 .hist-name { display: block; font-weight: 600; overflow-wrap: anywhere; }
 .hist-meta { display: block; font-size: 0.8rem; color: var(--muted); }
-.history li.on-list .hist-add { opacity: 0.55; }
+.history li.on-list .hist-add { background: var(--accent-soft); }
+.history li.on-list .hist-meta { color: var(--accent); font-weight: 600; }
 .history li.on-list .hist-plus { background: var(--accent); color: var(--accent-ink); }
 .history .forget { width: 36px; height: 36px; opacity: 0.5; }
 .history li:hover .forget, .history .forget:focus-visible { opacity: 1; }

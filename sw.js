@@ -1,6 +1,6 @@
 // Service worker: makes the app installable and lets it open without a network.
 // Network first, so a new version shows up at once; the cache is only a fallback.
-const CACHE = 'kauppalista-v5';
+const CACHE = 'kauppalista-v7';
 const SHELL = [
   './',
   'index.html',

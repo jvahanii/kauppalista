@@ -165,6 +165,7 @@
     loaded: false,
   };
   let busy = 0;
+  let changeCount = 0; // grows with every change the user makes, so a poll can tell its data is old
   let editingId = null;
 
   const deptName = (d) => d.name || t('dept')[d.preset] || d.preset || '?';
@@ -212,6 +213,7 @@
 
   async function mutate(fn) {
     busy++;
+    changeCount++;
     try {
       return await fn();
     } catch (err) {
@@ -227,15 +229,20 @@
 
   // ---------------------------------------------------------------- loading
 
-  async function loadItems() {
+  // With `since`, the result is dropped when the user changed something while it loaded.
+  const outdated = (since) => since !== undefined && (since !== changeCount || busy > 0);
+
+  async function loadItems(since) {
     const items = await rpc('get_items');
+    if (outdated(since)) return false;
     const changed = JSON.stringify(items) !== JSON.stringify(state.items);
     state.items = items;
     return changed;
   }
 
-  async function loadDepartments() {
+  async function loadDepartments(since) {
     const [departments, stores] = await Promise.all([rpc('get_departments'), rpc('get_stores')]);
+    if (outdated(since)) return false;
     const changed = JSON.stringify([departments, stores]) !== JSON.stringify([state.departments, state.stores]);
     state.departments = departments;
     state.stores = stores;
@@ -243,8 +250,9 @@
     return changed;
   }
 
-  async function loadHistory() {
+  async function loadHistory(since) {
     const history = await rpc('get_history');
+    if (outdated(since)) return false;
     const changed = JSON.stringify(history) !== JSON.stringify(state.history);
     state.history = history;
     return changed;
@@ -261,11 +269,12 @@
   async function poll() {
     if (document.hidden || busy > 0 || !state.loaded || document.body.classList.contains('is-dragging')) return;
     pollCount++;
+    const since = changeCount;
     try {
-      let changed = await loadItems();
+      let changed = await loadItems(since);
       if (pollCount % 5 === 0) {
-        const deps = await loadDepartments();
-        const hist = await loadHistory();
+        const deps = await loadDepartments(since);
+        const hist = await loadHistory(since);
         changed = changed || deps || hist;
         if (deps && $('#storesDialog').open) renderStoresDialog();
         const before = householdNames[code];
@@ -387,9 +396,10 @@
       return;
     }
     list.replaceChildren(...rows.map((h) => {
-      const isOn = onList.has(h.name.toLowerCase());
+      const listed = activeItem(h.name);
+      const isOn = Boolean(listed);
       const dept = deptById(h.department_id);
-      const meta = [h.qty, dept ? deptName(dept) : t('other'), isOn ? t('onList') : t('times', h.times)].filter(Boolean).join(' · ');
+      const meta = [isOn ? null : h.qty, dept ? deptName(dept) : t('other'), isOn ? t('onListQty', listed.qty) : t('times', h.times)].filter(Boolean).join(' · ');
       return el('li', { class: isOn ? 'on-list' : '' },
         el('button', { type: 'button', class: 'hist-add', onclick: () => addFromHistory(h) },
           emojiSpan(itemEmoji(h.name, h.department_id)),
@@ -397,7 +407,7 @@
             el('span', { class: 'hist-name', text: h.name }),
             el('span', { class: 'hist-meta', text: meta }),
           ),
-          el('span', { class: 'hist-plus', html: isOn ? ICON.check : ICON.plus }),
+          el('span', { class: 'hist-plus', html: ICON.plus }),
         ),
         el('button', { type: 'button', class: 'icon-btn forget', 'aria-label': t('forget', h.name), html: ICON.close, onclick: () => forgetHistory(h) }),
       );
@@ -412,13 +422,61 @@
     else localStorage.removeItem(storeKey());
   }
 
+  // Units counted in pieces: one more of these is +1 (3 → 4, 6 kpl → 7 kpl).
+  const COUNT_UNITS = new Set(['', 'kpl', 'pkt', 'prk', 'pss', 'tlk', 'rs', 'pullo', 'pulloa', 'purkki', 'purkkia',
+    'paketti', 'pakettia', 'pussi', 'pussia', 'x', 'pcs', 'pc', 'pack', 'packs', 'bag', 'bags', 'can', 'cans',
+    'bottle', 'bottles']);
+
+  function parseQty(qty) {
+    const m = String(qty ?? '').trim().match(/^(\d+(?:[.,]\d+)?)\s*(.*)$/);
+    return m ? { n: parseFloat(m[1].replace(',', '.')), unit: m[2].trim(), comma: m[1].includes(',') } : null;
+  }
+
+  // The quantity of an item already on the list after adding more of it: the typed amount when
+  // it fits the unit, otherwise one more piece, or one usual amount of a weight or volume
+  // (400 g → 800 g). Null when the quantity is not a number ("iso pussi").
+  function raiseQty(current, usual, typed) {
+    const cur = current && current.trim() ? parseQty(current) : { n: 1, unit: '', comma: false };
+    if (!cur) return null;
+    const unitOf = (p) => p.unit.toLowerCase();
+    const counted = (p) => COUNT_UNITS.has(unitOf(p));
+    const add = parseQty(typed);
+    const usualQty = parseQty(usual);
+    let step;
+    if (add && (unitOf(add) === unitOf(cur) || (counted(add) && counted(cur)))) step = add.n;
+    else if (counted(cur)) step = 1;
+    else step = usualQty && unitOf(usualQty) === unitOf(cur) ? usualQty.n : cur.n;
+    const n = Math.round((cur.n + step) * 100) / 100;
+    const number = !Number.isInteger(n) && (cur.comma || lang === 'fi') ? String(n).replace('.', ',') : String(n);
+    const unit = cur.unit || (add && add.unit) || '';
+    return unit ? `${number} ${unit}` : number;
+  }
+
+  const activeItem = (name) => state.items.find((i) => !i.done && i.name.toLowerCase() === name.trim().toLowerCase());
+  const usualQty = (name) => (state.history.find((h) => h.name.toLowerCase() === name.trim().toLowerCase()) || {}).qty;
+
+  async function raiseExisting(item, usual, typed) {
+    const qty = raiseQty(item.qty, usual, typed);
+    if (qty === null) {
+      toast(t('alreadyOnList', item.name));
+      return false;
+    }
+    item.qty = qty;
+    renderList();
+    renderHistory();
+    const ok = await mutate(async () => {
+      await rpc('update_item', { p_id: item.id, p_name: item.name, p_qty: qty, p_department_id: item.department_id });
+      return true;
+    });
+    if (ok) toast(t('qtyRaised', item.name, qty));
+    return Boolean(ok);
+  }
+
   async function addItem(name, qty, departmentId) {
     name = name.trim();
     if (!name) return false;
-    if (activeNames().has(name.toLowerCase())) {
-      toast(t('alreadyOnList', name));
-      return false;
-    }
+    const existing = activeItem(name);
+    if (existing) return raiseExisting(existing, usualQty(name), qty);
     const ok = await mutate(async () => {
       const id = await rpc('add_item', { p_name: name, p_qty: qty || null, p_department_id: departmentId || null });
       state.items.push({ id, name, qty: qty || null, department_id: departmentId || null, done: false, created_at: new Date().toISOString() });
@@ -431,7 +489,13 @@
     return Boolean(ok);
   }
 
+  // Clicking an item bought before adds it to the list, or one more of it when it is already there.
   async function addFromHistory(h) {
+    const existing = activeItem(h.name);
+    if (existing) {
+      await raiseExisting(existing, h.qty, null);
+      return;
+    }
     const dept = deptById(h.department_id) ? h.department_id : guessDepartment(h.name);
     await addItem(h.name, h.qty, dept);
   }
@@ -479,14 +543,15 @@
     });
   }
 
-  async function clearDone() {
+  // Moves the bought items straight to a new past list; the items not bought stay on the list.
+  async function saveBought() {
     const done = state.items.filter((i) => i.done).length;
-    if (!done || !confirm(t('clearConfirm', done))) return;
+    if (!done) return;
     await mutate(async () => {
-      await rpc('clear_done');
+      await rpc('finish_trip', { p_store_id: state.storeId || null, p_keep_unbought: true });
       state.items = state.items.filter((i) => !i.done);
-      await loadHistory();
       renderMain();
+      toast(t('boughtSaved', done));
     });
   }
 
@@ -835,6 +900,7 @@
 
   function renderHouseholds() {
     $('#householdName').textContent = householdName();
+    $('#copyInviteLink').textContent = t('copyInviteLink', householdName());
     $('#openHouseholds').setAttribute('aria-label', `${t('switchHousehold')}: ${householdName()}`);
     if (!$('#householdsDialog').open) return;
     $('#householdList').replaceChildren(...householdCodes.map((c) => {
@@ -1031,7 +1097,7 @@
     $('#historySearch').addEventListener('input', renderHistory);
     $('#finishTrip').addEventListener('click', finishTrip);
     $('#tripForm').addEventListener('submit', confirmTrip);
-    $('#clearDone').addEventListener('click', clearDone);
+    $('#saveBought').addEventListener('click', saveBought);
     $('#tabList').addEventListener('click', () => setView('list'));
     $('#tabHistory').addEventListener('click', () => setView('history'));
 
@@ -1070,6 +1136,7 @@
     $('#newHouseholdForm').addEventListener('submit', createHousehold);
     $('#joinForm').addEventListener('submit', joinFromInput);
     $('#copyDevicesLink').addEventListener('click', () => copyText(devicesUrl()));
+    $('#copyInviteLink').addEventListener('click', () => copyText(shareUrl()));
 
     window.addEventListener('hashchange', () => {
       if (!/lista=|ruokakunnat=/.test(location.hash)) return;

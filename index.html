@@ -79,7 +79,10 @@
       <div id="list" class="list" aria-live="polite"></div>
 
       <div class="done-actions" id="doneActions" hidden>
-        <button type="button" class="btn ghost" id="clearDone" data-i18n="clearDone">Poista ostetut</button>
+        <button type="button" class="btn" id="saveBought">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v13H4zM3 3h18v4H3zM10 11h4"/></svg>
+          <span data-i18n="saveBought">Siirrä ostetut vanhaksi listaksi</span>
+        </button>
       </div>
     </section>
 
@@ -151,7 +154,8 @@
       <section>
         <h3 data-i18n="devicesTitle">Omat laitteet</h3>
         <p class="muted small" data-i18n="devicesText"></p>
-        <div class="row"><button type="button" class="btn" id="copyDevicesLink" data-i18n="copyDevicesLink">Kopioi linkki</button></div>
+        <div class="row"><button type="button" class="btn primary" id="copyInviteLink">Kopioi liittymislinkki</button></div>
+        <div class="row"><button type="button" class="btn ghost small" id="copyDevicesLink" data-i18n="copyDevicesLink">Kopioi linkki kaikkiin ruokakuntiini</button></div>
       </section>
     </div>
   </dialog>
