@@ -3,10 +3,14 @@
 
   const CFG = window.KAUPPALISTA;
   const LS = {
-    code: 'kauppalista.code', // the open household
-    households: 'kauppalista.households', // every household on this device
+    secrets: 'kauppalista.secrets', // the secret of every household on this device
+    open: 'kauppalista.open', // the secret of the open household
+    members: 'kauppalista.members', // household secret -> this person's member id
+    name: 'kauppalista.name', // the user's own name
     lang: 'kauppalista.lang',
-    store: 'kauppalista.store', // + ':' + household code
+    store: 'kauppalista.store', // + ':' + household secret
+    legacyCode: 'kauppalista.code', // before encryption: the open household's plain code
+    legacyHouseholds: 'kauppalista.households', // before encryption: plain codes
   };
   const POLL_MS = 4000;
   const NEW_STORE = '__new_store__'; // the "add a new store" choice in the order dropdown
@@ -62,36 +66,46 @@
 
   // ------------------------------------------------------------- households
   //
-  // A household is one list code: its own list, stores, departments and past lists.
-  // This device remembers every household it belongs to; a household's name is shared
-  // with all its members through the database.
+  // A household has a secret: the random string in its secret link (#ruokakunta=<secret>).
+  // The secret never leaves the devices of the household's members. From it the browser
+  // derives the list code the database knows the household by (a one-way hash) and the
+  // key that encrypts every text before it is saved, so the database only ever holds
+  // ciphertext that nobody without the link can read.
 
   function newCode() {
     const bytes = new Uint8Array(18);
     crypto.getRandomValues(bytes);
-    return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    return b64u(bytes);
   }
 
   const validCode = (c) => typeof c === 'string' && c.length >= 16 && !/[\s,]/.test(c);
 
-  function loadHouseholdCodes() {
-    let codes = [];
-    try { codes = JSON.parse(localStorage.getItem(LS.households) || '[]'); } catch { codes = []; }
-    if (!Array.isArray(codes)) codes = [];
-    const earlier = localStorage.getItem(LS.code); // the single list of the first version
-    if (validCode(earlier)) codes.unshift(earlier);
-    return [...new Set(codes.filter(validCode))];
+  function readJson(key, fallback) {
+    try {
+      const value = JSON.parse(localStorage.getItem(key) || 'null');
+      return value ?? fallback;
+    } catch {
+      return fallback;
+    }
   }
 
-  let householdCodes = loadHouseholdCodes();
-  const householdNames = {}; // code -> shared name, or null when the household has none yet
-  let code = '';
+  let householdCodes = readJson(LS.secrets, []).filter(validCode); // the secrets of this device's households
+  let memberIds = readJson(LS.members, {}); // secret -> this person's member id in that household
+  let userName = localStorage.getItem(LS.name) || '';
+  const householdNames = {}; // secret -> shared name, or null when the household has none yet
+  const householdMembers = {}; // secret -> member names
+  let code = ''; // the secret of the open household
 
   const storeKey = (c = code) => `${LS.store}:${c}`;
+  const loggedIn = () => Boolean(userName && householdCodes.length);
 
   function saveHouseholds() {
-    localStorage.setItem(LS.households, JSON.stringify(householdCodes));
-    localStorage.setItem(LS.code, code);
+    localStorage.setItem(LS.secrets, JSON.stringify(householdCodes));
+    localStorage.setItem(LS.members, JSON.stringify(memberIds));
+    if (code) localStorage.setItem(LS.open, code);
+    else localStorage.removeItem(LS.open);
+    if (userName) localStorage.setItem(LS.name, userName);
+    else localStorage.removeItem(LS.name);
   }
 
   function householdName(c = code) {
@@ -99,43 +113,126 @@
     return householdCodes.length > 1 ? t('householdNumber', householdCodes.indexOf(c) + 1) : t('defaultHousehold');
   }
 
-  // Codes in an invite link (#lista=<code>), a link to all of a person's households
-  // (#ruokakunnat=<a>,<b>) or a bare code.
-  function codesIn(text) {
-    const one = text.match(/lista=([^&\s]+)/);
-    const many = text.match(/ruokakunnat=([^&\s]+)/);
-    const found = [];
-    if (one) found.push(decodeURIComponent(one[1]));
-    if (many) found.push(...decodeURIComponent(many[1]).split(','));
-    if (!one && !many) found.push(text);
-    return [...new Set(found.map((c) => c.trim()).filter(validCode))];
+  // The household in a secret link (#ruokakunta=<secret>), a link of the version before
+  // encryption (#lista=<code>), or a bare secret.
+  function linkIn(text) {
+    text = String(text || '').trim();
+    const found = text.match(/ruokakunta=([^&\s]+)/);
+    const legacy = text.match(/(?:lista|ruokakunnat)=([^&\s,]+)/);
+    let value = found ? found[1] : legacy ? legacy[1] : text;
+    try { value = decodeURIComponent(value); } catch { /* keep as typed */ }
+    return validCode(value) ? { secret: value, legacy: !found && Boolean(legacy) } : null;
   }
 
-  // Adds the given codes to this device; returns the ones that were new.
-  function addHouseholdCodes(codes) {
-    const added = codes.filter((c) => !householdCodes.includes(c));
-    householdCodes.push(...added);
-    return added;
+  // ------------------------------------------------------------- encryption
+
+  const utf8 = new TextEncoder();
+  const fromUtf8 = new TextDecoder();
+
+  function b64u(bytes) {
+    let bin = '';
+    for (const b of bytes) bin += String.fromCharCode(b);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function unb64u(text) {
+    const b64 = text.replace(/-/g, '+').replace(/_/g, '/');
+    const bin = atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4));
+    return Uint8Array.from(bin, (ch) => ch.charCodeAt(0));
+  }
+
+  const keyCache = new Map();
+
+  // The list code, the content key and the name-tag key of a household, all derived from its secret.
+  function householdKeys(secret) {
+    if (!keyCache.has(secret)) {
+      keyCache.set(secret, (async () => {
+        const base = await crypto.subtle.importKey('raw', utf8.encode(secret), 'HKDF', false, ['deriveBits', 'deriveKey']);
+        const hkdf = (info) => ({ name: 'HKDF', hash: 'SHA-256', salt: utf8.encode('kauppalista'), info: utf8.encode(info) });
+        const codeBits = await crypto.subtle.deriveBits(hkdf('list code'), base, 192);
+        const aes = await crypto.subtle.deriveKey(hkdf('content key'), base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+        const mac = await crypto.subtle.deriveKey(hkdf('name tag'), base, { name: 'HMAC', hash: 'SHA-256', length: 256 }, false, ['sign']);
+        return { code: `h1${b64u(new Uint8Array(codeBits))}`, aes, mac };
+      })());
+    }
+    return keyCache.get(secret);
+  }
+
+  async function encryptText(keys, text) {
+    if (text === null || text === undefined || text === '') return null;
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const sealed = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: utf8.encode(keys.code) }, keys.aes, utf8.encode(String(text)));
+    const out = new Uint8Array(iv.length + sealed.byteLength);
+    out.set(iv);
+    out.set(new Uint8Array(sealed), iv.length);
+    return `e1.${b64u(out)}`;
+  }
+
+  async function decryptText(keys, value) {
+    if (typeof value !== 'string' || !value.startsWith('e1.')) return value; // nothing to open
+    try {
+      const bytes = unb64u(value.slice(3));
+      const open = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.slice(0, 12), additionalData: utf8.encode(keys.code) }, keys.aes, bytes.slice(12));
+      return fromUtf8.decode(open);
+    } catch {
+      return '🔒';
+    }
+  }
+
+  // Lets the database recognise the same person joining again without learning the name.
+  async function nameTag(keys, name) {
+    const sig = await crypto.subtle.sign('HMAC', keys.mac, utf8.encode(name.trim().toLowerCase()));
+    return b64u(new Uint8Array(sig));
+  }
+
+  // Texts are cleaned here, as the database cannot look inside them.
+  const LIMITS = { p_name: 100, p_qty: 30, p_member: 40 };
+  const SECRET_ARGS = {
+    add_item: ['p_name', 'p_qty'],
+    update_item: ['p_name', 'p_qty'],
+    add_department: ['p_name'],
+    rename_department: ['p_name'],
+    add_store: ['p_name'],
+    rename_store: ['p_name'],
+    set_household_name: ['p_name'],
+    join_household: ['p_name'],
+    create_household: ['p_name', 'p_member'],
+  };
+  const SECRET_FIELDS = {
+    get_items: ['name', 'qty'],
+    get_departments: ['name'],
+    get_stores: ['name'],
+    get_history: ['name', 'qty'],
+    get_household: ['name'],
+    get_members: ['name'],
+  };
+
+  async function openRows(name, keys, rows) {
+    if (!Array.isArray(rows)) return rows;
+    const fields = SECRET_FIELDS[name];
+    const openRow = async (row) => {
+      for (const f of fields) row[f] = await decryptText(keys, row[f]);
+      return row;
+    };
+    if (fields) await Promise.all(rows.map(openRow));
+    if (name === 'get_archives') {
+      await Promise.all(rows.map(async (a) => {
+        a.store_name = await decryptText(keys, a.store_name);
+        await Promise.all(a.items.map(async (i) => {
+          i.name = await decryptText(keys, i.name);
+          i.qty = await decryptText(keys, i.qty);
+        }));
+      }));
+    }
+    return rows;
   }
 
   // ---------------------------------------------------------------- backend
 
-  // Calls a database function for a household (the open one unless given). If the user
-  // switches household while the call runs, its result is thrown away as stale.
-  async function rpc(name, args = {}, forCode = code) {
-    const forOpen = forCode === code;
+  async function callDatabase(name, body) {
     const headers = { apikey: CFG.key, 'Content-Type': 'application/json' };
     if (CFG.key.startsWith('eyJ')) headers.Authorization = `Bearer ${CFG.key}`;
-    const res = await fetch(`${CFG.url}/rest/v1/rpc/${name}`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ p_code: forCode, ...args }),
-    });
-    if (forOpen && forCode !== code) {
-      const stale = new Error('stale');
-      stale.stale = true;
-      throw stale;
-    }
+    const res = await fetch(`${CFG.url}/rest/v1/rpc/${name}`, { method: 'POST', headers, body: JSON.stringify(body) });
     if (!res.ok) {
       let message = `HTTP ${res.status}`;
       try { message = (await res.json()).message || message; } catch { /* keep status */ }
@@ -145,12 +242,116 @@
     return text ? JSON.parse(text) : null;
   }
 
+  // Calls a database function for a household (the open one unless given): texts going in
+  // are encrypted and texts coming back decrypted. If the user switches household while
+  // the call runs, its result is thrown away as stale.
+  async function rpc(name, args = {}, forCode = code) {
+    const forOpen = forCode === code;
+    if (!forCode) throw Object.assign(new Error('stale'), { stale: true });
+    const keys = await householdKeys(forCode);
+    const body = { p_code: keys.code, ...args };
+    for (const key of SECRET_ARGS[name] || []) {
+      const value = body[key] === null || body[key] === undefined ? '' : String(body[key]).trim().slice(0, LIMITS[key] || 60);
+      body[key] = await encryptText(keys, value);
+    }
+    const result = await callDatabase(name, body);
+    if (forOpen && forCode !== code) throw Object.assign(new Error('stale'), { stale: true });
+    return openRows(name, keys, result);
+  }
+
   async function loadHouseholdName(c) {
     const rows = await rpc('get_household', {}, c);
     householdNames[c] = rows && rows[0] ? rows[0].name : null;
   }
 
   const loadHouseholdNames = () => Promise.all(householdCodes.map((c) => loadHouseholdName(c).catch(() => {})));
+
+  async function loadMembers(c = code) {
+    const rows = await rpc('get_members', {}, c);
+    const seen = new Set();
+    householdMembers[c] = rows.map((m) => m.name).filter((n) => {
+      const key = String(n).toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }
+
+  // Joins a household under the user's name; throws `not_found` for a wrong link.
+  async function joinWithName(secret, name) {
+    const keys = await householdKeys(secret);
+    try {
+      memberIds[secret] = await rpc('join_household', { p_name: name, p_tag: await nameTag(keys, name) }, secret);
+    } catch (err) {
+      if (/household_not_found/.test(err.message)) throw Object.assign(new Error('not_found'), { notFound: true });
+      throw err;
+    }
+  }
+
+  // ------------------------------------------- households from before encryption
+  //
+  // The first versions kept households under a plain code that the database also saw.
+  // Such a household is moved to a new secret: its texts are encrypted here and
+  // everything is moved under the new code, leaving nothing readable behind.
+
+  function legacyCodes() {
+    const codes = readJson(LS.legacyHouseholds, []);
+    const single = localStorage.getItem(LS.legacyCode);
+    return [...new Set([...(Array.isArray(codes) ? codes : []), single].filter(validCode))]
+      .filter((c) => !c.startsWith('h1') && !householdCodes.includes(c));
+  }
+
+  async function encryptLegacy(oldCode) {
+    const data = await callDatabase('export_household', { p_code: oldCode });
+    if (!data || !data.exists) return null;
+    const secret = newCode();
+    const keys = await householdKeys(secret);
+    const seal = (v) => encryptText(keys, v);
+    const sealAll = (rows, withQty) => Promise.all(rows.map(async (r) => ({
+      id: r.id, name: await seal(r.name), ...(withQty ? { qty: await seal(r.qty) } : {}),
+    })));
+    await callDatabase('import_encrypted', {
+      p_code: oldCode,
+      p_new_code: keys.code,
+      p_data: {
+        name: await seal(data.name),
+        departments: await sealAll(data.departments),
+        stores: await sealAll(data.stores),
+        archives: await sealAll(data.archives),
+        items: await sealAll(data.items, true),
+      },
+    });
+    return secret;
+  }
+
+  // Returns how many households were moved; ones another device already moved are dropped
+  // from this device, and ones that fail for a network error are tried again next time.
+  async function migrateLegacy() {
+    const old = legacyCodes();
+    let left = [];
+    let moved = 0;
+    for (const oldCode of old) {
+      try {
+        const secret = await encryptLegacy(oldCode);
+        if (!secret) continue;
+        householdCodes.push(secret);
+        const store = localStorage.getItem(`${LS.store}:${oldCode}`);
+        if (store) localStorage.setItem(storeKey(secret), store);
+        if (localStorage.getItem(LS.legacyCode) === oldCode) code = secret;
+        moved++;
+      } catch (err) {
+        console.warn('could not encrypt a household', err);
+        if (!/household_not_found|household_exists/.test(err.message)) left.push(oldCode);
+      }
+      localStorage.removeItem(`${LS.store}:${oldCode}`);
+    }
+    localStorage.removeItem(LS.store); // the very first version's single store choice
+    if (left.length) localStorage.setItem(LS.legacyHouseholds, JSON.stringify(left));
+    else localStorage.removeItem(LS.legacyHouseholds);
+    localStorage.removeItem(LS.legacyCode);
+    saveHouseholds();
+    return moved;
+  }
 
   // ------------------------------------------------------------------ state
 
@@ -243,6 +444,7 @@
   async function loadDepartments(since) {
     const [departments, stores] = await Promise.all([rpc('get_departments'), rpc('get_stores')]);
     if (outdated(since)) return false;
+    stores.sort((a, b) => a.name.localeCompare(b.name, lang)); // names are encrypted, so sorted here
     const changed = JSON.stringify([departments, stores]) !== JSON.stringify([state.departments, state.stores]);
     state.departments = departments;
     state.stores = stores;
@@ -250,8 +452,27 @@
     return changed;
   }
 
+  // Past purchases by name, most often bought first. The database cannot group encrypted
+  // names, so it sends the rows (newest first) and they are grouped here.
+  function groupHistory(rows) {
+    const byName = new Map();
+    for (const row of rows) {
+      const key = row.name.trim().toLowerCase();
+      const h = byName.get(key);
+      if (h) {
+        h.times++;
+        h.ids.push(row.id);
+      } else {
+        byName.set(key, { name: row.name, qty: row.qty, department_id: row.department_id, times: 1, last_at: row.created_at, ids: [row.id] });
+      }
+    }
+    return [...byName.values()]
+      .sort((a, b) => b.times - a.times || (a.last_at < b.last_at ? 1 : a.last_at > b.last_at ? -1 : 0))
+      .slice(0, 300);
+  }
+
   async function loadHistory(since) {
-    const history = await rpc('get_history');
+    const history = groupHistory(await rpc('get_history'));
     if (outdated(since)) return false;
     const changed = JSON.stringify(history) !== JSON.stringify(state.history);
     state.history = history;
@@ -277,9 +498,9 @@
         const hist = await loadHistory(since);
         changed = changed || deps || hist;
         if (deps && $('#storesDialog').open) renderStoresDialog();
-        const before = householdNames[code];
-        await loadHouseholdName(code);
-        if (householdNames[code] !== before) renderHouseholds();
+        const before = JSON.stringify([householdNames[code], householdMembers[code]]);
+        await Promise.all([loadHouseholdName(code), loadMembers(code)]);
+        if (JSON.stringify([householdNames[code], householdMembers[code]]) !== before) renderHouseholds();
       }
       if (changed && busy === 0) renderMain();
     } catch (err) {
@@ -291,6 +512,7 @@
 
   function renderAll() {
     applyStaticTexts();
+    if (!$('#loginView').hidden) renderLogin();
     renderHouseholds();
     renderMain();
     if ($('#storesDialog').open) renderStoresDialog();
@@ -503,7 +725,7 @@
   async function forgetHistory(h) {
     if (!confirm(t('forgetConfirm', h.name))) return;
     await mutate(async () => {
-      await rpc('forget_history', { p_name: h.name });
+      await rpc('forget_history', { p_ids: h.ids });
       state.history = state.history.filter((x) => x !== h);
       renderHistory();
     });
@@ -875,8 +1097,9 @@
 
   // ----------------------------------------------------------------- share
 
-  function shareUrl() {
-    return `${location.origin}${location.pathname}#lista=${encodeURIComponent(code)}`;
+  // The household's secret link: the secret travels after #, which browsers never send to a server.
+  function shareUrl(c = code) {
+    return `${location.origin}${location.pathname}#ruokakunta=${encodeURIComponent(c)}`;
   }
 
   function openShare() {
@@ -899,9 +1122,15 @@
   // ------------------------------------------------------------- households
 
   function renderHouseholds() {
+    if (!code) return;
     $('#householdName').textContent = householdName();
     $('#copyInviteLink').textContent = t('copyInviteLink', householdName());
     $('#openHouseholds').setAttribute('aria-label', `${t('switchHousehold')}: ${householdName()}`);
+    $('#signedInAs').textContent = t('signedInAs', userName);
+    $('#membersTitle').textContent = t('membersOf', householdName());
+    const members = householdMembers[code];
+    $('#memberList').replaceChildren(...(members || []).map((n) =>
+      el('li', { class: n.toLowerCase() === userName.toLowerCase() ? 'me' : '' }, el('span', { class: 'emoji', 'aria-hidden': 'true', text: '🙂' }), n)));
     if (!$('#householdsDialog').open) return;
     $('#householdList').replaceChildren(...householdCodes.map((c) => {
       const name = householdName(c);
@@ -921,7 +1150,7 @@
   async function openHouseholds() {
     $('#householdsDialog').showModal();
     renderHouseholds();
-    await loadHouseholdNames();
+    await Promise.all([loadHouseholdNames(), loadMembers().catch(() => {})]);
     renderHouseholds();
   }
 
@@ -937,7 +1166,7 @@
     $('#historySearch').value = '';
     renderAll();
     try {
-      await Promise.all([loadAll(), loadHouseholdName(c).then(renderHouseholds)]);
+      await Promise.all([loadAll(), loadHouseholdName(c).then(renderHouseholds), loadMembers(c).then(renderHouseholds)]);
     } catch (err) {
       if (!err.stale) toast(t('errorNetwork'));
     }
@@ -951,47 +1180,27 @@
     }
   }
 
+  // A new household with a new secret; its creator is its first member.
+  async function newHousehold(householdLabel, person) {
+    const c = newCode();
+    const keys = await householdKeys(c);
+    memberIds[c] = await rpc('create_household', { p_name: householdLabel, p_member: person, p_tag: await nameTag(keys, person) }, c);
+    householdNames[c] = householdLabel.trim();
+    householdCodes.push(c);
+    return c;
+  }
+
   async function createHousehold(event) {
     event.preventDefault();
     const name = $('#newHouseholdName').value.trim();
     if (!name) return;
-    const c = newCode();
     await mutate(async () => {
-      await rpc('set_household_name', { p_name: name }, c);
-      householdNames[c] = name;
-      addHouseholdCodes([c]);
+      const c = await newHousehold(name, userName);
       $('#newHouseholdName').value = '';
       $('#householdsDialog').close();
       await switchHousehold(c);
       toast(t('created', name));
     });
-  }
-
-  // Adds households from an invite link and opens the first of them.
-  async function joinHouseholds(codes) {
-    if (!codes.length) {
-      toast(t('joinInvalid'));
-      return false;
-    }
-    const added = addHouseholdCodes(codes);
-    saveHouseholds();
-    await Promise.all(codes.map((c) => loadHouseholdName(c).catch(() => {})));
-    if (codes[0] !== code) await switchHousehold(codes[0]);
-    else renderHouseholds();
-    if (added.length > 1) toast(t('householdsAdded', added.length));
-    else if (added.length === 1) toast(t('joinedNamed', householdName(added[0])));
-    else toast(t('switched', householdName()));
-    return true;
-  }
-
-  async function joinFromInput(event) {
-    event.preventDefault();
-    const input = $('#joinCode');
-    const ok = await joinHouseholds(codesIn(input.value.trim()));
-    if (ok) {
-      input.value = '';
-      $('#householdsDialog').close();
-    }
   }
 
   async function renameHousehold(c) {
@@ -1004,13 +1213,28 @@
     });
   }
 
-  // Leaving only forgets the household on this device; its list stays for the other members.
-  async function leaveHousehold(c) {
-    if (!confirm(t('leaveConfirm', householdName(c)))) return;
+  // Forgets a household on this device and removes the user from its members.
+  // Its list stays for the other members.
+  function forgetHousehold(c) {
     householdCodes = householdCodes.filter((x) => x !== c);
     localStorage.removeItem(storeKey(c));
     delete householdNames[c];
-    if (!householdCodes.length) householdCodes.push(newCode());
+    delete householdMembers[c];
+    delete memberIds[c];
+  }
+
+  async function leaveHousehold(c) {
+    if (!confirm(t('leaveConfirm', householdName(c)))) return;
+    if (memberIds[c]) await rpc('remove_member', { p_id: memberIds[c] }, c).catch((err) => console.warn(err));
+    forgetHousehold(c);
+    if (!householdCodes.length) {
+      $('#householdsDialog').close();
+      code = '';
+      state.loaded = false;
+      saveHouseholds();
+      showLogin('join');
+      return;
+    }
     if (c === code) {
       code = '';
       await switchHousehold(householdCodes[0]);
@@ -1020,8 +1244,158 @@
     renderHouseholds();
   }
 
-  function devicesUrl() {
-    return `${location.origin}${location.pathname}#ruokakunnat=${householdCodes.map(encodeURIComponent).join(',')}`;
+  // Logging out forgets every household and the name on this device; the members stay.
+  function logOut() {
+    if (!confirm(t('logOutConfirm'))) return;
+    for (const c of [...householdCodes]) forgetHousehold(c);
+    code = '';
+    state.loaded = false;
+    userName = '';
+    saveHouseholds();
+    $('#householdsDialog').close();
+    showLogin('join');
+  }
+
+  // ------------------------------------------------------------------ login
+  //
+  // Joining happens here: the person's own name and the household's secret link.
+  // 'join': the name, the link and a new household as the other choice.
+  // 'name': households from before names, only the name is missing.
+
+  let loginMode = 'join';
+
+  function showLogin(mode, link = '') {
+    loginMode = mode;
+    document.body.classList.add('logged-out');
+    $('#loginView').hidden = false;
+    $('#loginName').value = userName;
+    $('#loginLink').value = link;
+    $('#loginError').hidden = true;
+    applyStaticTexts();
+    renderLogin();
+    (userName && mode === 'join' && !link ? $('#loginLink') : userName && link ? $('#loginSubmit') : $('#loginName')).focus();
+  }
+
+  function renderLogin() {
+    const mode = loginMode;
+    $('#loginIntro').textContent = t(mode === 'name' ? 'loginIntroName' : 'loginIntro');
+    $('#loginLinkField').hidden = mode === 'name';
+    $('#loginCreate').hidden = mode === 'name';
+    $('#loginSubmit').textContent = t(mode === 'name' ? 'continue' : 'loginJoin');
+    $('#loginCancel').hidden = !loggedIn();
+  }
+
+  function hideLogin() {
+    document.body.classList.remove('logged-out');
+    $('#loginView').hidden = true;
+  }
+
+  function loginError(message) {
+    $('#loginError').textContent = message;
+    $('#loginError').hidden = false;
+  }
+
+  function loginBusy(on) {
+    for (const node of document.querySelectorAll('#loginView button, #loginView input')) node.disabled = on;
+  }
+
+  // Leaves the login page into a household, loading it from scratch.
+  async function enterApp(open) {
+    hideLogin();
+    code = '';
+    await switchHousehold(open);
+  }
+
+  async function submitLogin(event) {
+    event.preventDefault();
+    const name = $('#loginName').value.trim();
+    if (!name) {
+      $('#loginName').reportValidity();
+      return;
+    }
+    loginBusy(true);
+    try {
+      if (loginMode === 'name') {
+        for (const c of [...householdCodes]) {
+          await joinWithName(c, name).catch((err) => { if (err.notFound) forgetHousehold(c); else throw err; });
+        }
+        userName = name;
+        if (!householdCodes.length) {
+          saveHouseholds();
+          showLogin('join');
+          return;
+        }
+        await enterApp(householdCodes.includes(code) ? code : householdCodes[0]);
+        renderHouseholds();
+        return;
+      }
+      const link = linkIn($('#loginLink').value);
+      if (!link) {
+        loginError(t('joinInvalid'));
+        return;
+      }
+      let secret = link.secret;
+      if (link.legacy) {
+        // A link from before encryption: the household is encrypted now under a new secret.
+        secret = await encryptLegacy(link.secret).catch(() => null);
+        if (!secret) {
+          loginError(t('joinOldLink'));
+          return;
+        }
+      }
+      await joinWithName(secret, name);
+      userName = name;
+      const isNew = !householdCodes.includes(secret);
+      if (isNew) householdCodes.push(secret);
+      await enterApp(secret);
+      toast(t(isNew ? 'joinedNamed' : 'switched', householdName(secret)));
+    } catch (err) {
+      console.error(err);
+      loginError(err.notFound ? t('joinNotFound') : t('errorNetwork'));
+    } finally {
+      loginBusy(false);
+    }
+  }
+
+  async function submitCreate(event) {
+    event.preventDefault();
+    const name = $('#loginName').value.trim();
+    const label = $('#loginHousehold').value.trim();
+    if (!name) {
+      $('#loginName').reportValidity();
+      return;
+    }
+    if (!label) {
+      $('#loginHousehold').reportValidity();
+      return;
+    }
+    loginBusy(true);
+    try {
+      const c = await newHousehold(label, name);
+      userName = name;
+      $('#loginHousehold').value = '';
+      await enterApp(c);
+      toast(t('created', label));
+    } catch (err) {
+      console.error(err);
+      loginError(t('errorNetwork'));
+    } finally {
+      loginBusy(false);
+    }
+  }
+
+  // A secret link opened on this device: open the household if it is already here,
+  // otherwise join it on the login page.
+  function openLink(hash) {
+    const link = linkIn(hash);
+    history.replaceState(null, '', location.pathname + location.search);
+    if (!link) return false;
+    if (loggedIn() && householdCodes.includes(link.secret)) {
+      if (link.secret !== code) switchHousehold(link.secret).then(() => toast(t('switched', householdName())));
+      return true;
+    }
+    showLogin('join', `${location.origin}${location.pathname}${hash}`);
+    return true;
   }
 
   async function copyText(text) {
@@ -1134,59 +1508,58 @@
 
     $('#openHouseholds').addEventListener('click', openHouseholds);
     $('#newHouseholdForm').addEventListener('submit', createHousehold);
-    $('#joinForm').addEventListener('submit', joinFromInput);
-    $('#copyDevicesLink').addEventListener('click', () => copyText(devicesUrl()));
+    $('#joinOther').addEventListener('click', () => { $('#householdsDialog').close(); showLogin('join'); });
+    $('#logOut').addEventListener('click', logOut);
     $('#copyInviteLink').addEventListener('click', () => copyText(shareUrl()));
+    $('#loginForm').addEventListener('submit', submitLogin);
+    $('#loginCreateForm').addEventListener('submit', submitCreate);
+    $('#loginCancel').addEventListener('click', hideLogin);
+    $('#loginLang').addEventListener('click', () => $('#langToggle').click());
 
     window.addEventListener('hashchange', () => {
-      if (!/lista=|ruokakunnat=/.test(location.hash)) return;
-      const codes = codesIn(location.hash);
-      history.replaceState(null, '', location.pathname + location.search);
-      joinHouseholds(codes);
+      if (/ruokakunta=|lista=|ruokakunnat=/.test(location.hash)) openLink(location.hash);
     });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
     setInterval(poll, POLL_MS);
   }
 
-  function start() {
-    // Households from an invite link in the address are added to this device.
-    let fromLink = [];
-    let added = [];
-    if (/lista=|ruokakunnat=/.test(location.hash)) {
-      fromLink = codesIn(location.hash);
-      history.replaceState(null, '', location.pathname + location.search);
-      added = addHouseholdCodes(fromLink);
-    }
-    code = fromLink[0] || localStorage.getItem(LS.code);
-    if (!householdCodes.includes(code)) code = householdCodes[0];
-    if (!code) {
-      code = newCode();
-      householdCodes.push(code);
-    }
-    saveHouseholds();
-    // The first version kept one store choice for the whole device.
-    const oldStore = localStorage.getItem(LS.store);
-    if (oldStore) {
-      if (!localStorage.getItem(storeKey())) localStorage.setItem(storeKey(), oldStore);
-      localStorage.removeItem(LS.store);
-    }
-    state.storeId = localStorage.getItem(storeKey()) || '';
-
+  async function start() {
     applyStaticTexts();
-    renderHouseholds();
-    renderList();
     bindEvents();
-    Promise.all([loadAll(), loadHouseholdNames()])
-      .then(() => {
-        renderHouseholds();
-        if (added.length > 1) toast(t('householdsAdded', added.length));
-        else if (added.length === 1) toast(t('joinedNamed', householdName(added[0])));
-      })
-      .catch((err) => { if (!err.stale) { console.error(err); toast(t('errorNetwork')); } });
-
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('sw.js').catch((err) => console.warn('service worker', err));
     }
+
+    // Households from before encryption are encrypted first.
+    if (legacyCodes().length) {
+      $('#list').replaceChildren(el('p', { class: 'muted empty', text: t('encrypting') }));
+      const moved = await migrateLegacy();
+      if (moved) toast(t('encrypted'));
+    }
+    const saved = localStorage.getItem(LS.open);
+    if (!code) code = householdCodes.includes(saved) ? saved : householdCodes[0] || '';
+    saveHouseholds();
+
+    const hash = location.hash;
+    if (!householdCodes.length) {
+      code = '';
+      if (/ruokakunta=|lista=|ruokakunnat=/.test(hash)) openLink(hash);
+      else showLogin('join');
+      return;
+    }
+    if (!userName) {
+      history.replaceState(null, '', location.pathname + location.search);
+      showLogin('name');
+      return;
+    }
+    hideLogin();
+    state.storeId = localStorage.getItem(storeKey()) || '';
+    renderHouseholds();
+    renderList();
+    Promise.all([loadAll(), loadHouseholdNames(), loadMembers().catch(() => {})])
+      .then(renderHouseholds)
+      .catch((err) => { if (!err.stale) { console.error(err); toast(t('errorNetwork')); } });
+    if (/ruokakunta=|lista=|ruokakunnat=/.test(hash)) openLink(hash);
   }
 
   start();

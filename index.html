@@ -15,6 +15,41 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+  <section id="loginView" class="login" aria-labelledby="loginTitle" hidden>
+    <div class="login-card">
+      <div class="login-brand">
+        <img src="icons/icon-192.png" alt="" width="56" height="56">
+        <h1 id="loginTitle" data-i18n="loginTitle">Kirjaudu kauppalistaan</h1>
+      </div>
+      <p id="loginIntro" class="muted"></p>
+      <form id="loginForm" class="login-form" autocomplete="off" novalidate>
+        <label class="field"><span data-i18n="yourName">Nimesi</span>
+          <input id="loginName" type="text" required maxlength="40" autocomplete="given-name" enterkeyhint="next"
+                 data-i18n-placeholder="yourNamePlaceholder">
+        </label>
+        <label class="field" id="loginLinkField"><span data-i18n="secretLink">Ruokakunnan salainen linkki</span>
+          <input id="loginLink" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go"
+                 data-i18n-placeholder="secretLinkPlaceholder">
+        </label>
+        <p id="loginError" class="login-error" role="alert" hidden></p>
+        <button type="submit" class="btn primary wide" id="loginSubmit">Liity ruokakuntaan</button>
+      </form>
+      <section id="loginCreate" class="login-create">
+        <h2 data-i18n="loginCreateTitle">Ei vielä ruokakuntaa?</h2>
+        <p class="muted small" data-i18n="loginCreateText"></p>
+        <form id="loginCreateForm" class="inline-form" autocomplete="off" novalidate>
+          <input id="loginHousehold" type="text" required maxlength="60" data-i18n-placeholder="householdNameLabel" data-i18n-aria="householdNameLabel">
+          <button type="submit" class="btn" data-i18n="createHousehold">Luo ruokakunta</button>
+        </form>
+      </section>
+      <p class="lock-note small" data-i18n="lockNote"></p>
+      <div class="row spread">
+        <button type="button" class="btn ghost small" id="loginCancel" data-i18n="backToList" hidden>Takaisin listaan</button>
+        <button type="button" class="btn ghost small lang" id="loginLang" data-i18n="languageSwitch">In English</button>
+      </div>
+    </div>
+  </section>
+
   <header class="topbar">
     <div class="brand">
       <img src="icons/favicon.png" alt="" width="32" height="32">
@@ -145,17 +180,17 @@
         </form>
       </section>
       <section>
-        <h3 data-i18n="joinHousehold">Liity ruokakuntaan</h3>
-        <form class="inline-form" id="joinForm" autocomplete="off">
-          <input id="joinCode" type="text" required data-i18n-placeholder="joinPlaceholder" data-i18n-aria="joinHousehold">
-          <button type="submit" class="btn" data-i18n="join">Liity</button>
-        </form>
+        <h3 id="membersTitle">Jäsenet</h3>
+        <ul id="memberList" class="members"></ul>
+        <p class="muted small" data-i18n="membersText"></p>
+        <div class="row"><button type="button" class="btn primary" id="copyInviteLink">Kopioi salainen linkki</button></div>
       </section>
       <section>
-        <h3 data-i18n="devicesTitle">Omat laitteet</h3>
-        <p class="muted small" data-i18n="devicesText"></p>
-        <div class="row"><button type="button" class="btn primary" id="copyInviteLink">Kopioi liittymislinkki</button></div>
-        <div class="row"><button type="button" class="btn ghost small" id="copyDevicesLink" data-i18n="copyDevicesLink">Kopioi linkki kaikkiin ruokakuntiini</button></div>
+        <div class="row"><button type="button" class="btn" id="joinOther" data-i18n="joinOther">Liity toiseen ruokakuntaan</button></div>
+      </section>
+      <section class="account">
+        <span id="signedInAs" class="muted small"></span>
+        <button type="button" class="btn ghost small" id="logOut" data-i18n="logOut">Kirjaudu ulos</button>
       </section>
     </div>
   </dialog>
