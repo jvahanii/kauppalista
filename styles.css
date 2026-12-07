@@ -643,6 +643,7 @@ body.logged-out > :not(.login):not(.toast):not(script):not(dialog) { display: no
 .login-brand h1 { margin: 0; font-size: 1.35rem; line-height: 1.2; }
 .login-card > p { margin: 0; }
 .login-form { display: flex; flex-direction: column; gap: 0.85rem; }
+a.help-link { text-decoration: none; color: inherit; }
 .btn.wide { width: 100%; justify-content: center; }
 .login-error {
   margin: 0;

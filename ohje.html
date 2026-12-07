@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Ostoslista – käyttöohje</title>
+  <meta name="theme-color" content="#c2307a">
+  <link rel="icon" href="icons/favicon.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    .guide-top {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding: calc(0.5rem + env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) 0.5rem max(1rem, env(safe-area-inset-left));
+      background: color-mix(in srgb, var(--surface) 92%, transparent);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--line);
+    }
+    .guide-top a.btn { text-decoration: none; color: inherit; }
+    .guide {
+      max-width: 46rem;
+      margin: 0 auto;
+      padding: 1.25rem max(1rem, env(safe-area-inset-right)) 3rem max(1rem, env(safe-area-inset-left));
+      line-height: 1.55;
+    }
+    .guide h1 { display: flex; align-items: center; gap: 0.6rem; font-size: 1.6rem; margin: 0.5rem 0 0.25rem; }
+    .guide h1 img { border-radius: 10px; }
+    .guide .lead { color: var(--muted); margin: 0 0 1.25rem; }
+    .guide nav.toc {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 0.75rem 1rem;
+      margin-bottom: 1.5rem;
+    }
+    .guide nav.toc h2 { font-size: 0.95rem; margin: 0 0 0.4rem; color: var(--muted); }
+    .guide nav.toc ol { margin: 0; padding-left: 1.25rem; columns: 2 14rem; column-gap: 1.5rem; }
+    .guide nav.toc a { color: var(--accent); }
+    .guide section {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 0.25rem 1.1rem 0.75rem;
+      margin-bottom: 1rem;
+      scroll-margin-top: 4.5rem;
+    }
+    .guide h2 { font-size: 1.2rem; margin: 0.9rem 0 0.5rem; }
+    .guide h3 { font-size: 1rem; margin: 1rem 0 0.3rem; }
+    .guide p, .guide ul, .guide ol { margin: 0.4rem 0; }
+    .guide li { margin: 0.2rem 0; }
+    .guide .ui {
+      display: inline-block;
+      padding: 0 0.45rem;
+      border-radius: 6px;
+      background: var(--accent-soft);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .guide .tip {
+      margin: 0.6rem 0;
+      padding: 0.6rem 0.8rem;
+      border-radius: 10px;
+      background: var(--surface-2);
+      font-size: 0.95rem;
+    }
+    .guide .warn { background: color-mix(in srgb, var(--danger) 12%, transparent); }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <header class="guide-top">
+    <a class="btn ghost" href="./" id="back">← <span data-fi>Takaisin listaan</span><span data-en hidden>Back to the list</span></a>
+    <button type="button" class="btn ghost lang" id="lang">In English</button>
+  </header>
+
+  <!-- ============================== SUOMEKSI ============================== -->
+  <main class="guide" lang="fi" data-lang="fi">
+    <h1><img src="icons/icon-192.png" alt="" width="40" height="40"> Ostoslistan käyttöohje</h1>
+    <p class="lead">Ostoslista on perheen yhteinen kauppalista. Se toimii tietokoneella, iPhonella ja Androidilla, ja muutokset näkyvät kaikille ruokakunnan jäsenille muutamassa sekunnissa.</p>
+
+    <nav class="toc" aria-labelledby="toc-fi">
+      <h2 id="toc-fi">Sisältö</h2>
+      <ol>
+        <li><a href="#fi-alku">Alkuun pääsy</a></li>
+        <li><a href="#fi-asennus">Sovellus puhelimen kotinäytölle</a></li>
+        <li><a href="#fi-lisaa">Ostosten lisääminen</a></li>
+        <li><a href="#fi-maara">Määrä, muokkaus ja poisto</a></li>
+        <li><a href="#fi-kaupassa">Kaupassa</a></li>
+        <li><a href="#fi-vanhat">Vanhat listat</a></li>
+        <li><a href="#fi-kaupat">Kaupat ja osastot</a></li>
+        <li><a href="#fi-jasenet">Jäsenet ja listan jakaminen</a></li>
+        <li><a href="#fi-laite">Oma toinen laite</a></li>
+        <li><a href="#fi-ruokakunnat">Useampi ruokakunta</a></li>
+        <li><a href="#fi-turva">Salaus ja salainen linkki</a></li>
+        <li><a href="#fi-ongelmat">Ongelmatilanteet</a></li>
+      </ol>
+    </nav>
+
+    <section id="fi-alku">
+      <h2>1. Alkuun pääsy</h2>
+      <p>Kun avaat Ostoslistan ensimmäisen kerran, näet sivun <span class="ui">Kirjaudu ostoslistaan</span>.</p>
+      <ul>
+        <li><strong>Aloitat oman listan:</strong> kirjoita nimesi ja paina <span class="ui">Aloita</span>. Sinulle luodaan oma ruokakunta nimeltä <em>Koti</em>.</li>
+        <li><strong>Liityt perheen listaan:</strong> jos sait toiselta jäseneltä ruokakunnan salaisen linkin, avaa linkki tai liitä se kenttään <span class="ui">Ruokakunnan salainen linkki</span>. Kirjoita nimesi ja paina <span class="ui">Liity ruokakuntaan</span>.</li>
+      </ul>
+      <p>Nimesi näkyy muille jäsenille. Tunnusta tai salasanaa ei tarvita.</p>
+    </section>
+
+    <section id="fi-asennus">
+      <h2>2. Sovellus puhelimen kotinäytölle</h2>
+      <p>Ostoslistaa voi käyttää selaimessa, mutta kotinäytöltä se aukeaa kuin tavallinen sovellus.</p>
+      <h3>iPhone (Safari)</h3>
+      <ol>
+        <li>Avaa Ostoslista Safarissa.</li>
+        <li>Napauta jakopainiketta (neliö, josta nousee nuoli).</li>
+        <li>Valitse <span class="ui">Lisää Koti-valikkoon</span> ja sitten <span class="ui">Lisää</span>.</li>
+      </ol>
+      <h3>Android (Chrome)</h3>
+      <ol>
+        <li>Avaa Ostoslista Chromessa.</li>
+        <li>Napauta kolmen pisteen valikkoa <span class="ui">⋮</span>.</li>
+        <li>Valitse <span class="ui">Asenna sovellus</span> tai <span class="ui">Lisää aloitusnäytölle</span>.</li>
+      </ol>
+      <p class="tip">iPhonessa kotinäytön sovellus ei näe Safarin kirjautumista, joten se pyytää kirjautumaan uudelleen. Avaa silloin ruokakunnan salainen linkki ja valitse oma nimesi (ks. <a href="#fi-laite">Oma toinen laite</a>), niin pysyt samana jäsenenä.</p>
+    </section>
+
+    <section id="fi-lisaa">
+      <h2>3. Ostosten lisääminen</h2>
+      <ol>
+        <li>Kirjoita tuote kenttään <span class="ui">Lisää ostos…</span></li>
+        <li>Kirjoita halutessasi määrä kenttään <span class="ui">Määrä</span>, esimerkiksi <em>2</em>, <em>6 kpl</em>, <em>400 g</em> tai <em>1,5 l</em>.</li>
+        <li>Paina <span class="ui">Lisää</span> (puhelimessa pyöreä <span class="ui">+</span>) tai Enter.</li>
+      </ol>
+      <p>Osasto valitaan automaattisesti. Jos tuote on ollut listalla aiemmin, se menee samaan osastoon kuin viimeksi. Muuten osasto arvataan nimestä, esimerkiksi <em>Banaanit</em> → Hedelmät ja vihannekset. Jos arvausta ei löydy, tuote menee kohtaan <em>Muut</em>. Osastoa voi vaihtaa jälkikäteen (ks. seuraava kohta).</p>
+      <p>Jos lisäät tuotteen, joka on jo listalla, uutta riviä ei tule, vaan määrä kasvaa.</p>
+      <h3>Aiemmin ostetut</h3>
+      <p>Puhelimessa välilehti <span class="ui">Aiemmin ostetut</span> ja tietokoneella listan vieressä oleva palsta näyttävät tuotteet, joita olette lisänneet ennenkin. Napauta tuotetta, niin se lisätään listalle tavallisella määrällään. Jos se on jo listalla, määrä kasvaa. Hakukentällä löydät tuotteen nopeasti.</p>
+    </section>
+
+    <section id="fi-maara">
+      <h2>4. Määrä, muokkaus ja poisto</h2>
+      <h3>Miinus ja plus</h3>
+      <p>Jokaisen ostamattoman tuotteen vieressä on <span class="ui">−</span> määrä <span class="ui">+</span>.</p>
+      <ul>
+        <li>Kappaleet muuttuvat yksi kerrallaan (2 → 3, 6 kpl → 7 kpl).</li>
+        <li>Painot ja tilavuudet muuttuvat askelin: 100 g, 0,5 kg, 1 dl tai 0,5 l.</li>
+        <li>Tuote ilman määrää lasketaan yhdeksi.</li>
+        <li><strong>Kun määrä on 1 ja painat miinusta, tuote poistuu listalta.</strong></li>
+        <li>Sanallisessa määrässä (esim. <em>iso pussi</em>) ei ole painikkeita.</li>
+      </ul>
+      <h3>Muokkaa ostosta</h3>
+      <p>Kynä-painike avaa ikkunan <span class="ui">Muokkaa ostosta</span>. Siinä voit muuttaa nimeä, määrää ja osastoa tai poistaa ostoksen painikkeella <span class="ui">Poista</span>.</p>
+    </section>
+
+    <section id="fi-kaupassa">
+      <h2>5. Kaupassa</h2>
+      <ul>
+        <li><strong>Valitse kauppa:</strong> valitse yläreunan kauppavalikosta kauppa, jossa olet. Lista järjestyy sen kaupan kulkujärjestykseen. <span class="ui">Oletusjärjestys</span> käyttää yleistä järjestystä.</li>
+        <li><strong>Merkitse ostetuksi:</strong> napauta tuotetta tai sen ruutua. Ostettu tuote yliviivataan ja siirtyy listan loppuun ryhmään <em>✅ Ostetut</em>. Napauta uudelleen, jos merkitsit vahingossa.</li>
+        <li><strong>Edistyminen:</strong> listan yläpuolella näkyy, montako on ostettu, esimerkiksi <em>3/8 ostettu</em>.</li>
+      </ul>
+      <h3>Kauppareissu valmis</h3>
+      <p>Kun olet ostanut jotain, näkyviin tulee painike <span class="ui">Kauppareissu valmis</span>. Sen painaminen tallentaa ostetut vanhoihin listoihin ja poistaa ne listalta. Saat valita, mitä ostamatta jääneille tehdään:</p>
+      <ul>
+        <li><span class="ui">Jätä ostamatta jääneet listalle</span>, jos ne ostetaan myöhemmin, tai</li>
+        <li>poista nekin listalta. Ne tallentuvat vanhaan listaan merkinnällä <em>ei ostettu</em>.</li>
+      </ul>
+      <p>Listan alla oleva <span class="ui">Siirrä ostetut vanhaksi listaksi</span> siirtää ostetut kysymättä ja jättää muut listalle.</p>
+    </section>
+
+    <section id="fi-vanhat">
+      <h2>6. Vanhat listat</h2>
+      <p>Laatikkokuvake yläreunassa avaa <span class="ui">Vanhat listat</span>. Jokaisesta kauppareissusta näkyy päivä, kauppa ja tuotteiden määrä. Napauta reissua, niin näet sen tuotteet.</p>
+      <ul>
+        <li><span class="ui">Lisää listalle</span> kopioi vanhan listan tuotteet nykyiselle listalle. Jo listalla olevia ei lisätä toiseen kertaan.</li>
+        <li><span class="ui">Poista</span> poistaa vanhan listan.</li>
+      </ul>
+    </section>
+
+    <section id="fi-kaupat">
+      <h2>7. Kaupat ja osastot</h2>
+      <p>Yläreunan <span class="ui">☰</span>-kuvake (tietokoneella <span class="ui">Kaupat ja osastot</span>) avaa kauppojen ja osastojen asetukset.</p>
+      <h3>Kaupat</h3>
+      <ul>
+        <li><strong>Lisää kauppa:</strong> kirjoita nimi kenttään ja paina <span class="ui">Uusi kauppa</span>. Kaupan voi lisätä myös suoraan yläreunan kauppavalikosta kohdasta <span class="ui">➕ Lisää uusi kauppa…</span></li>
+        <li><strong>Muuta nimeä:</strong> napauta kaupan nimeä tai kynää, kirjoita uusi nimi ja paina Enter. Esc peruu muutoksen.</li>
+        <li><strong>Poista kauppa:</strong> roskakori. Ostokset säilyvät, vain kaupan oma järjestys poistuu.</li>
+      </ul>
+      <h3>Osastojärjestys</h3>
+      <p>Valitse kohdasta <span class="ui">Osastojärjestys</span> kauppa ja raahaa osastot kahvasta <span class="ui">⋮⋮</span> siihen järjestykseen, jossa kuljet kaupassa. Järjestys tallentuu kyseiselle kaupalle. Näppäimistöllä osastoja voi siirtää nuolinäppäimillä.</p>
+      <h3>Osastot</h3>
+      <p>Voit lisätä omia osastoja (esim. <em>Lemmikit</em>), nimetä niitä uudelleen kynästä ja poistaa niitä roskakorista. Poistetun osaston tuotteet siirtyvät kohtaan <em>Muut</em>.</p>
+    </section>
+
+    <section id="fi-jasenet">
+      <h2>8. Jäsenet ja listan jakaminen</h2>
+      <p>Ruokakunnan jäsenet näkyvät yläreunassa kohdassa <span class="ui">👥 Jäsenet</span>. Oma nimesi on ensimmäisenä merkinnällä <em>(sinä)</em>.</p>
+      <h3>Kutsu perheenjäsen</h3>
+      <ol>
+        <li>Napauta jakokuvaketta (tietokoneella <span class="ui">Jaa lista</span>).</li>
+        <li>Paina <span class="ui">Kopioi linkki</span>.</li>
+        <li>Lähetä linkki perheenjäsenelle esimerkiksi viestillä.</li>
+        <li>Hän avaa linkin, kirjoittaa nimensä ja painaa <span class="ui">Liity ruokakuntaan</span>.</li>
+      </ol>
+      <p>Kaikki jäsenet näkevät saman listan, ja muutokset päivittyvät muille muutamassa sekunnissa.</p>
+    </section>
+
+    <section id="fi-laite">
+      <h2>9. Oma toinen laite</h2>
+      <p>Voit käyttää samaa listaa usealla omalla laitteella samana jäsenenä, esimerkiksi puhelimella ja tietokoneella.</p>
+      <ol>
+        <li>Kopioi ruokakunnan salainen linkki ensimmäisellä laitteella (jakokuvake → <span class="ui">Kopioi linkki</span>) ja siirrä se toiselle laitteelle, esimerkiksi lähettämällä se itsellesi.</li>
+        <li>Avaa linkki toisella laitteella.</li>
+        <li>Kirjautumissivulla näkyvät ruokakunnan jäsenet. <strong>Napauta omaa nimeäsi.</strong></li>
+      </ol>
+      <p>Näin pysyt samana jäsenenä, eikä jäsenlistaan tule toista samannimistä.</p>
+    </section>
+
+    <section id="fi-ruokakunnat">
+      <h2>10. Useampi ruokakunta</h2>
+      <p>Jokaisella ruokakunnalla on oma lista, kaupat, osastot ja vanhat listat. Voit kuulua moneen, esimerkiksi kotiin ja mökkiin. Yläreunan ruokakuntapainike <span class="ui">🏠 Koti ⌄</span> avaa valikon, jossa voit:</p>
+      <ul>
+        <li>vaihtaa ruokakuntaa napauttamalla sen nimeä</li>
+        <li>nimetä ruokakunnan uudelleen kynästä</li>
+        <li>luoda uuden ruokakunnan kohdassa <span class="ui">Uusi ruokakunta</span></li>
+        <li>liittyä toiseen ruokakuntaan liittämällä sen salaisen linkin kohdassa <span class="ui">Liity toiseen ruokakuntaan</span></li>
+        <li>kopioida ruokakunnan salaisen linkin</li>
+        <li>poistua ruokakunnasta (lista säilyy muille jäsenille)</li>
+        <li><span class="ui">Kirjaudu ulos</span> tältä laitteelta.</li>
+      </ul>
+    </section>
+
+    <section id="fi-turva">
+      <h2>11. Salaus ja salainen linkki</h2>
+      <p>Listat salataan laitteellasi ennen kuin ne tallennetaan. Niitä voivat lukea vain ne, joilla on ruokakunnan salainen linkki – eivät sovelluksen tekijä eivätkä palvelimen ylläpitäjät.</p>
+      <ul>
+        <li><strong>Linkki on avain.</strong> Kuka tahansa, jolla on linkki, voi lukea ja muokata ruokakunnan listoja. Jaa se vain ruokakunnan jäsenille.</li>
+        <li><strong>Säilytä linkki tallessa.</strong> Kukaan ei voi palauttaa kadonnutta linkkiä. Jos kaikki jäsenet kirjautuvat ulos eikä linkkiä ole tallessa, lista on menetetty.</li>
+      </ul>
+      <p class="tip warn"><span class="ui">Kirjaudu ulos</span> saa laitteen unohtamaan ruokakuntasi. Kopioi salaiset linkit talteen ennen uloskirjautumista, jos niitä ei ole muualla.</p>
+    </section>
+
+    <section id="fi-ongelmat">
+      <h2>12. Ongelmatilanteet</h2>
+      <ul>
+        <li><strong>"Tietokantaan ei saatu yhteyttä":</strong> tarkista nettiyhteys ja yritä uudelleen. Lista päivittyy, kun yhteys palaa.</li>
+        <li><strong>"Ruokakuntaa ei löytynyt":</strong> linkki on luultavasti katkennut kopioitaessa. Liitä koko linkki.</li>
+        <li><strong>"Tämä linkki on vanhasta versiosta":</strong> pyydä jäseneltä uusi salainen linkki (jakokuvake).</li>
+        <li><strong>Toisen tekemä muutos ei näy heti:</strong> odota muutama sekunti. Lista päivittyy itsestään, ja uudet jäsenet näkyvät noin puolessa minuutissa.</li>
+        <li><strong>Kieli:</strong> <span class="ui">In English</span> vaihtaa kielen englanniksi ja <span class="ui">Suomeksi</span> takaisin.</li>
+      </ul>
+    </section>
+  </main>
+
+  <!-- ============================== IN ENGLISH ============================== -->
+  <main class="guide" lang="en" data-lang="en" hidden>
+    <h1><img src="icons/icon-192.png" alt="" width="40" height="40"> Shopping list user guide</h1>
+    <p class="lead">The shopping list is shared by the whole family. It works on a computer, an iPhone and Android, and changes show up for every member of the household within a few seconds.</p>
+
+    <nav class="toc" aria-labelledby="toc-en">
+      <h2 id="toc-en">Contents</h2>
+      <ol>
+        <li><a href="#en-start">Getting started</a></li>
+        <li><a href="#en-install">Put the app on your home screen</a></li>
+        <li><a href="#en-add">Adding items</a></li>
+        <li><a href="#en-qty">Quantity, editing and removing</a></li>
+        <li><a href="#en-shop">At the store</a></li>
+        <li><a href="#en-past">Past lists</a></li>
+        <li><a href="#en-stores">Stores and departments</a></li>
+        <li><a href="#en-members">Members and sharing the list</a></li>
+        <li><a href="#en-device">Another device of your own</a></li>
+        <li><a href="#en-households">Several households</a></li>
+        <li><a href="#en-security">Encryption and the secret link</a></li>
+        <li><a href="#en-trouble">Troubleshooting</a></li>
+      </ol>
+    </nav>
+
+    <section id="en-start">
+      <h2>1. Getting started</h2>
+      <p>The first time you open the app, you see the page <span class="ui">Sign in to the shopping list</span>.</p>
+      <ul>
+        <li><strong>Start your own list:</strong> type your name and press <span class="ui">Start</span>. A household of your own called <em>Home</em> is created.</li>
+        <li><strong>Join the family's list:</strong> if another member gave you a secret household link, open it or paste it into <span class="ui">Secret household link</span>. Type your name and press <span class="ui">Join the household</span>.</li>
+      </ul>
+      <p>The other members see your name. There is no username or password.</p>
+    </section>
+
+    <section id="en-install">
+      <h2>2. Put the app on your home screen</h2>
+      <p>The shopping list works in the browser, but from the home screen it opens like a normal app.</p>
+      <h3>iPhone (Safari)</h3>
+      <ol>
+        <li>Open the shopping list in Safari.</li>
+        <li>Tap the Share button (a square with an arrow).</li>
+        <li>Choose <span class="ui">Add to Home Screen</span>, then <span class="ui">Add</span>.</li>
+      </ol>
+      <h3>Android (Chrome)</h3>
+      <ol>
+        <li>Open the shopping list in Chrome.</li>
+        <li>Tap the three-dot menu <span class="ui">⋮</span>.</li>
+        <li>Choose <span class="ui">Install app</span> or <span class="ui">Add to Home screen</span>.</li>
+      </ol>
+      <p class="tip">On an iPhone the home screen app does not see your Safari sign-in, so it asks you to sign in again. Then open the secret household link and pick your own name (see <a href="#en-device">Another device of your own</a>) to stay the same member.</p>
+    </section>
+
+    <section id="en-add">
+      <h2>3. Adding items</h2>
+      <ol>
+        <li>Type the item into <span class="ui">Add an item…</span></li>
+        <li>If you like, type a quantity into <span class="ui">Qty</span>, for example <em>2</em>, <em>6 pcs</em>, <em>400 g</em> or <em>1.5 l</em>.</li>
+        <li>Press <span class="ui">Add</span> (on a phone, the round <span class="ui">+</span>) or Enter.</li>
+      </ol>
+      <p>The department is chosen for you. If the item has been on the list before, it goes to the same department as last time. Otherwise the department is guessed from the name, for example <em>bananas</em> → Fruit &amp; vegetables. If there is no good guess, the item goes to <em>Other</em>. You can change the department afterwards (see the next section).</p>
+      <p>If you add an item that is already on the list, no new row appears: its quantity goes up instead.</p>
+      <h3>Bought before</h3>
+      <p>On a phone the <span class="ui">Bought before</span> tab, and on a computer the column next to the list, shows items you have added before. Tap one to add it to the list with its usual quantity; if it is already there, its quantity goes up. Use the search field to find an item quickly.</p>
+    </section>
+
+    <section id="en-qty">
+      <h2>4. Quantity, editing and removing</h2>
+      <h3>Minus and plus</h3>
+      <p>Every item not yet bought has <span class="ui">−</span> quantity <span class="ui">+</span> next to it.</p>
+      <ul>
+        <li>Pieces change one at a time (2 → 3, 6 pcs → 7 pcs).</li>
+        <li>Weights and volumes change in steps of 100 g, 0.5 kg, 1 dl or 0.5 l.</li>
+        <li>An item without a quantity counts as one.</li>
+        <li><strong>When the quantity is 1, pressing minus removes the item from the list.</strong></li>
+        <li>A quantity in words (e.g. <em>big bag</em>) has no buttons.</li>
+      </ul>
+      <h3>Edit an item</h3>
+      <p>The pencil button opens <span class="ui">Edit item</span>. There you can change the name, the quantity and the department, or remove the item with <span class="ui">Delete</span>.</p>
+    </section>
+
+    <section id="en-shop">
+      <h2>5. At the store</h2>
+      <ul>
+        <li><strong>Pick the store:</strong> choose the store you are in from the store menu at the top. The list follows the order you walk through that store. <span class="ui">Default order</span> uses the general order.</li>
+        <li><strong>Mark items bought:</strong> tap the item or its box. A bought item is crossed out and moves to the <em>✅ Bought</em> group at the end of the list. Tap again if you marked it by mistake.</li>
+        <li><strong>Progress:</strong> above the list you see how many are bought, for example <em>3/8 bought</em>.</li>
+      </ul>
+      <h3>Shopping done</h3>
+      <p>Once you have bought something, the button <span class="ui">Shopping done</span> appears. It saves the bought items to past lists and takes them off the list. You choose what happens to the items not bought:</p>
+      <ul>
+        <li><span class="ui">Keep the items not bought on the list</span>, if you will buy them later, or</li>
+        <li>remove them too. They are saved in the past list marked <em>not bought</em>.</li>
+      </ul>
+      <p><span class="ui">Move bought items to a past list</span> below the list moves the bought items without asking and keeps the rest on the list.</p>
+    </section>
+
+    <section id="en-past">
+      <h2>6. Past lists</h2>
+      <p>The box icon at the top opens <span class="ui">Past lists</span>. Each shopping trip shows its date, store and number of items. Tap a trip to see its items.</p>
+      <ul>
+        <li><span class="ui">Add to list</span> copies the items of a past list onto the current list. Items already on the list are not added twice.</li>
+        <li><span class="ui">Delete</span> deletes a past list.</li>
+      </ul>
+    </section>
+
+    <section id="en-stores">
+      <h2>7. Stores and departments</h2>
+      <p>The <span class="ui">☰</span> icon at the top (on a computer, <span class="ui">Stores &amp; departments</span>) opens the settings for stores and departments.</p>
+      <h3>Stores</h3>
+      <ul>
+        <li><strong>Add a store:</strong> type its name and press <span class="ui">New store</span>. You can also add a store straight from the store menu at the top with <span class="ui">➕ Add a new store…</span></li>
+        <li><strong>Rename:</strong> tap the store's name or the pencil, type the new name and press Enter. Esc cancels.</li>
+        <li><strong>Delete a store:</strong> the bin. Your items stay; only the store's own order is removed.</li>
+      </ul>
+      <h3>Department order</h3>
+      <p>Under <span class="ui">Department order</span>, choose a store and drag the departments by the handle <span class="ui">⋮⋮</span> into the order you walk through it. The order is saved for that store. With a keyboard, move departments with the arrow keys.</p>
+      <h3>Departments</h3>
+      <p>You can add departments of your own (e.g. <em>Pets</em>), rename them with the pencil and delete them with the bin. The items of a deleted department move to <em>Other</em>.</p>
+    </section>
+
+    <section id="en-members">
+      <h2>8. Members and sharing the list</h2>
+      <p>The members of the household are shown at the top under <span class="ui">👥 Members</span>. Your own name comes first, marked <em>(you)</em>.</p>
+      <h3>Invite a family member</h3>
+      <ol>
+        <li>Tap the share icon (on a computer, <span class="ui">Share list</span>).</li>
+        <li>Press <span class="ui">Copy link</span>.</li>
+        <li>Send the link to the family member, for example in a message.</li>
+        <li>They open the link, type their name and press <span class="ui">Join the household</span>.</li>
+      </ol>
+      <p>All members see the same list, and changes reach the others within a few seconds.</p>
+    </section>
+
+    <section id="en-device">
+      <h2>9. Another device of your own</h2>
+      <p>You can use the same list on several devices of your own as the same member, for example on your phone and your computer.</p>
+      <ol>
+        <li>On the first device, copy the secret household link (share icon → <span class="ui">Copy link</span>) and get it to the other device, for example by sending it to yourself.</li>
+        <li>Open the link on the other device.</li>
+        <li>The sign-in page shows the members of the household. <strong>Tap your own name.</strong></li>
+      </ol>
+      <p>This way you stay the same member, and no second member with your name appears.</p>
+    </section>
+
+    <section id="en-households">
+      <h2>10. Several households</h2>
+      <p>Each household has its own list, stores, departments and past lists. You can belong to many, for example home and the summer cottage. The household button at the top, <span class="ui">🏠 Home ⌄</span>, opens a menu where you can:</p>
+      <ul>
+        <li>switch household by tapping its name</li>
+        <li>rename a household with the pencil</li>
+        <li>create a new household under <span class="ui">New household</span></li>
+        <li>join another household by pasting its secret link under <span class="ui">Join another household</span></li>
+        <li>copy the household's secret link</li>
+        <li>leave a household (its list stays for the other members)</li>
+        <li><span class="ui">Sign out</span> on this device.</li>
+      </ul>
+    </section>
+
+    <section id="en-security">
+      <h2>11. Encryption and the secret link</h2>
+      <p>The lists are encrypted on your device before they are saved. Only people with the secret household link can read them – not the maker of the app, nor the server admins.</p>
+      <ul>
+        <li><strong>The link is the key.</strong> Anyone who has it can read and edit the household's lists. Share it only with members of the household.</li>
+        <li><strong>Keep the link safe.</strong> Nobody can recover a lost link. If every member signs out and no one has kept the link, the list is lost.</li>
+      </ul>
+      <p class="tip warn"><span class="ui">Sign out</span> makes the device forget your households. Copy the secret links somewhere safe before signing out, if you do not have them elsewhere.</p>
+    </section>
+
+    <section id="en-trouble">
+      <h2>12. Troubleshooting</h2>
+      <ul>
+        <li><strong>"Could not reach the database":</strong> check your internet connection and try again. The list catches up when you are back online.</li>
+        <li><strong>"No household was found":</strong> the link was probably cut off when copied. Paste the whole link.</li>
+        <li><strong>"This link is from an old version":</strong> ask a member for the new secret link (share icon).</li>
+        <li><strong>Someone else's change does not show yet:</strong> wait a few seconds. The list updates by itself, and new members appear within about half a minute.</li>
+        <li><strong>Language:</strong> <span class="ui">Suomeksi</span> switches to Finnish and <span class="ui">In English</span> back to English.</li>
+      </ul>
+    </section>
+  </main>
+
+  <script>
+    // Shows the guide in the app's language (shared with the app) and switches it.
+    (() => {
+      const KEY = 'ostoslista.lang';
+      const param = new URLSearchParams(location.search).get('lang');
+      let lang = param === 'en' || param === 'fi' ? param : (localStorage.getItem(KEY) === 'en' ? 'en' : 'fi');
+      const show = () => {
+        document.documentElement.lang = lang;
+        document.title = lang === 'en' ? 'Shopping list – user guide' : 'Ostoslista – käyttöohje';
+        for (const node of document.querySelectorAll('[data-lang]')) node.hidden = node.dataset.lang !== lang;
+        for (const node of document.querySelectorAll('[data-fi]')) node.hidden = lang !== 'fi';
+        for (const node of document.querySelectorAll('[data-en]')) node.hidden = lang !== 'en';
+        const button = document.getElementById('lang');
+        button.textContent = lang === 'en' ? 'Suomeksi' : 'In English';
+        button.setAttribute('aria-label', lang === 'en' ? 'Vaihda kieli suomeksi' : 'Switch the language to English');
+      };
+      document.getElementById('lang').addEventListener('click', () => {
+        lang = lang === 'en' ? 'fi' : 'en';
+        localStorage.setItem(KEY, lang);
+        show();
+        scrollTo(0, 0);
+      });
+      show();
+    })();
+  </script>
+</body>
+</html>
