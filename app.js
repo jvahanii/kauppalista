@@ -760,7 +760,7 @@
       if (!group.items.length) continue;
       if (group !== bought) group.items.sort(byAdded);
       const movable = !group.kind;
-      sections.push(el('section', { class: `group${group.kind ? ` ${group.kind}` : ' dept'}`, dataset: movable ? { id: group.id } : {} },
+      sections.push(el('section', { class: `group${group.kind ? ` ${group.kind}` : ' dept'}`, dataset: { key: group.kind || group.id } },
         el('h2', {},
           el('span', { class: 'group-name' }, emojiSpan(group.emoji), group.name),
           el('span', { class: 'group-end' },
@@ -1282,74 +1282,387 @@
     });
   }
 
-  // Drag and drop with pointer events (works with mouse, touch and pen) plus arrow keys.
-  // rows: the children that move; others (the list's Other and Bought groups) stay where they are.
-  // onStart and onEnd run around a drag, for example to make the rows smaller meanwhile.
-  function makeSortable(list, onDrop, { rows = 'li', onStart = () => {}, onEnd = () => {} } = {}) {
-    const movable = () => [...list.children].filter((c) => c.matches(rows));
-
+  // Drag and drop with pointer events (works with mouse, touch and pen) plus arrow keys,
+  // for the department order in the stores dialog.
+  function makeSortable(list, onDrop) {
     list.addEventListener('pointerdown', (event) => {
       const handle = event.target.closest('.drag-handle');
       if (!handle || event.button > 0) return;
-      const row = handle.closest(rows);
-      if (!row || row.parentElement !== list) return;
+      const row = handle.closest('li');
       const pointerId = event.pointerId;
       event.preventDefault();
-      const before = movable().map((c) => c.dataset.id).join();
-      // Keep the grabbed handle under the finger when onStart changes the layout.
-      const top = handle.getBoundingClientRect().top;
-      onStart();
-      const shift = handle.getBoundingClientRect().top - top;
-      if (shift) window.scrollBy(0, shift);
       row.classList.add('dragging');
       document.body.classList.add('is-dragging');
       const scroller = list.closest('.sheet-body');
+      const before = [...list.children].map((c) => c.dataset.id).join();
 
       // Moving the row in the DOM releases pointer capture, so listen on the whole window.
       const onMove = (ev) => {
         if (ev.pointerId !== pointerId) return;
         const y = ev.clientY;
-        const others = movable().filter((c) => c !== row);
-        let next = others.find((c) => { const box = c.getBoundingClientRect(); return y < box.top + box.height / 2; });
-        if (!next) next = others.length ? others[others.length - 1].nextElementSibling : row.nextElementSibling;
-        if (next === row) next = row.nextElementSibling;
+        let next = null;
+        for (const sibling of list.children) {
+          if (sibling === row) continue;
+          const box = sibling.getBoundingClientRect();
+          if (y < box.top + box.height / 2) { next = sibling; break; }
+        }
         if (next !== row.nextElementSibling) list.insertBefore(row, next);
         if (scroller) {
           const box = scroller.getBoundingClientRect();
           if (y < box.top + 40) scroller.scrollTop -= 12;
           else if (y > box.bottom - 40) scroller.scrollTop += 12;
-        } else if (y < 60) window.scrollBy(0, -12);
-        else if (y > window.innerHeight - 60) window.scrollBy(0, 12);
+        }
       };
-      const finish = (ev) => {
+      const onEnd = (ev) => {
         if (ev.pointerId !== pointerId) return;
         if (ev.type === 'pointerup') onMove(ev);
         window.removeEventListener('pointermove', onMove);
-        window.removeEventListener('pointerup', finish);
-        window.removeEventListener('pointercancel', finish);
+        window.removeEventListener('pointerup', onEnd);
+        window.removeEventListener('pointercancel', onEnd);
         row.classList.remove('dragging');
         document.body.classList.remove('is-dragging');
-        onEnd();
-        const ids = movable().map((c) => c.dataset.id);
+        const ids = [...list.children].map((c) => c.dataset.id);
         if (ids.join() !== before) onDrop(ids);
       };
       window.addEventListener('pointermove', onMove);
-      window.addEventListener('pointerup', finish);
-      window.addEventListener('pointercancel', finish);
+      window.addEventListener('pointerup', onEnd);
+      window.addEventListener('pointercancel', onEnd);
     });
 
     list.addEventListener('keydown', (event) => {
       const handle = event.target.closest('.drag-handle');
       if (!handle || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
-      const row = handle.closest(rows);
-      if (!row || row.parentElement !== list) return;
       event.preventDefault();
-      const ids = movable().map((c) => c.dataset.id);
+      const row = handle.closest('li');
+      const ids = [...list.children].map((c) => c.dataset.id);
       const from = ids.indexOf(row.dataset.id);
       const to = event.key === 'ArrowUp' ? from - 1 : from + 1;
       if (to < 0 || to >= ids.length) return;
       ids.splice(to, 0, ids.splice(from, 1)[0]);
-      Promise.resolve(onDrop(ids)).then(() => list.querySelector(`[data-id="${row.dataset.id}"] .drag-handle`)?.focus());
+      onDrop(ids).then(() => list.querySelector(`li[data-id="${row.dataset.id}"] .drag-handle`)?.focus());
+    });
+  }
+
+  // --------------------------------------------------- dragging in the list
+  //
+  // A department moves by its heading: at once by the grip, or by a long press (with a mouse,
+  // by pressing and moving) anywhere on the heading. An item not yet bought moves to another
+  // department the same way by its row. Nothing in the list moves while dragging: a copy
+  // follows the finger, a line shows where the department would go, and the department the
+  // item would go to lights up. On the drop everything glides to its new place.
+
+  const LONG_PRESS_MS = 300;
+  let listDrag = null; // the drag going on
+  let listPress = null; // a press that may turn into a drag
+
+  const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const listKey = (node) => (node.matches('li.item') ? `item:${node.dataset.id}` : `group:${node.dataset.key}`);
+
+  // Redraws the list with `update` and lets every department and item glide from where it was
+  // to where it is now. `from` can give one of them another starting place: the dropped one
+  // starts where its copy was let go.
+  function animateList(update, from = new Map()) {
+    const list = $('#list');
+    const nodes = () => [...list.querySelectorAll('section.group, li.item')];
+    const before = new Map(nodes().map((n) => [listKey(n), n.getBoundingClientRect()]));
+    update();
+    if (reduceMotion()) return;
+    const groupShift = new Map();
+    for (const node of nodes()) {
+      const key = listKey(node);
+      const now = node.getBoundingClientRect();
+      const real = before.get(key);
+      const was = from.get(key) || real;
+      if (node.matches('section.group')) groupShift.set(node, real ? [real.left - now.left, real.top - now.top] : [0, 0]);
+      if (from.has(key)) { // shows for a moment where the dropped one landed
+        node.classList.add('just-dropped');
+        node.addEventListener('animationend', () => node.classList.remove('just-dropped'), { once: true });
+      }
+      if (!was) continue;
+      let dx = was.left - now.left;
+      let dy = was.top - now.top;
+      // An item moves along with its department; only the rest of the way is its own.
+      const shift = node.matches('li.item') && groupShift.get(node.closest('section.group'));
+      if (shift) { dx -= shift[0]; dy -= shift[1]; }
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
+      node.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }],
+        { duration: 280, easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)' });
+    }
+  }
+
+  // The copy that follows the finger. A long department is cut short so the list stays in view.
+  function dragGhost(kind, source, rect) {
+    const copy = source.cloneNode(true);
+    copy.classList.remove('pressing', 'drag-source');
+    const body = el('div', { class: 'drag-ghost-body' }, kind === 'item' ? el('ul', { class: 'items' }, copy) : copy);
+    const ghost = el('div', { class: `drag-ghost ${kind}-ghost`, 'aria-hidden': 'true' }, body,
+      kind === 'item' ? el('span', { class: 'drag-badge', hidden: true }) : null);
+    ghost.style.width = `${rect.width}px`;
+    const tallest = Math.min(window.innerHeight * 0.45, 360);
+    if (kind === 'dept' && rect.height > tallest) {
+      body.style.maxHeight = `${tallest}px`;
+      body.classList.add('clipped');
+    }
+    document.body.append(ghost);
+    return ghost;
+  }
+
+  // A click right after a drop is the end of the drag, not a tap on the item.
+  function swallowClick() {
+    const stop = (event) => { event.preventDefault(); event.stopPropagation(); };
+    window.addEventListener('click', stop, true);
+    setTimeout(() => window.removeEventListener('click', stop, true), 350);
+  }
+
+  function beginListDrag(kind, source, point) {
+    if (listDrag) return;
+    if (!source.isConnected) { // the list was redrawn during the press
+      source = $('#list').querySelector(kind === 'item'
+        ? `li.item:not(.done)[data-id="${source.dataset.id}"]`
+        : `section.dept[data-key="${source.dataset.key}"]`);
+      if (!source) return;
+    }
+    const list = $('#list');
+    const rect = source.getBoundingClientRect();
+    const ghost = dragGhost(kind, source, rect);
+    const drag = {
+      kind, source, ghost, list,
+      key: listKey(source),
+      home: kind === 'item' ? source.closest('section.group') : null,
+      dx: point.clientX - rect.left,
+      dy: Math.min(point.clientY - rect.top, ghost.offsetHeight - 12),
+      x: point.clientX,
+      y: point.clientY,
+      pointerId: point.pointerId,
+      gap: parseFloat(getComputedStyle(list).rowGap) || 12,
+      target: null,
+      order: null,
+      raf: 0,
+    };
+    listDrag = drag;
+    source.classList.remove('pressing');
+    source.classList.add('drag-source');
+    document.body.classList.add('is-dragging');
+    if (kind === 'dept') {
+      drag.line = el('div', { class: 'drop-line', hidden: true });
+      list.append(drag.line);
+    }
+    // A short buzz where the phone allows it (only after the page has been tapped once).
+    if (navigator.vibrate && navigator.userActivation?.hasBeenActive) navigator.vibrate(10);
+
+    const onMove = (ev) => { if (ev.pointerId === drag.pointerId) moveListDrag(ev.clientX, ev.clientY); };
+    const onUp = (ev) => {
+      if (ev.pointerId !== drag.pointerId) return;
+      moveListDrag(ev.clientX, ev.clientY);
+      endListDrag(true);
+    };
+    const onCancel = (ev) => { if (ev.pointerId === drag.pointerId) endListDrag(false); };
+    const onKey = (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); endListDrag(false); } };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+    window.addEventListener('keydown', onKey);
+    drag.stop = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+      window.removeEventListener('keydown', onKey);
+      cancelAnimationFrame(drag.raf);
+    };
+    moveListDrag(point.clientX, point.clientY);
+    drag.raf = requestAnimationFrame(autoScrollList);
+  }
+
+  function moveListDrag(x, y) {
+    const drag = listDrag;
+    if (!drag) return;
+    drag.x = x;
+    drag.y = y;
+    drag.ghost.style.transform = `translate3d(${x - drag.dx}px, ${y - drag.dy}px, 0)`;
+    if (drag.kind === 'item') findItemTarget(drag);
+    else findDeptPlace(drag);
+  }
+
+  // The department an item would move to: the one under the finger, but not its own one nor
+  // the bought items.
+  function findItemTarget(drag) {
+    const box = drag.list.getBoundingClientRect();
+    let target = null;
+    if (drag.x > box.left - 48 && drag.x < box.right + 48) {
+      let nearest = Infinity;
+      for (const group of drag.list.querySelectorAll('section.group:not(.bought)')) {
+        const r = group.getBoundingClientRect();
+        const away = drag.y < r.top ? r.top - drag.y : drag.y > r.bottom ? drag.y - r.bottom : 0;
+        if (away < nearest) { nearest = away; target = group; }
+      }
+      if (nearest > 40) target = null;
+    }
+    if (target === drag.home) target = null;
+    if (target === drag.target) return;
+    if (drag.target) drag.target.classList.remove('drop-target');
+    drag.target = target;
+    const badge = drag.ghost.querySelector('.drag-badge');
+    if (target) {
+      target.classList.add('drop-target');
+      const words = [...target.querySelector('.group-name').childNodes].map((n) => n.textContent.trim());
+      badge.textContent = `→ ${words.filter(Boolean).join(' ')}`;
+    }
+    badge.hidden = !target;
+  }
+
+  // Where a department would go: before the first other department whose middle is below the finger.
+  function findDeptPlace(drag) {
+    const depts = [...drag.list.querySelectorAll('section.dept')];
+    const others = depts.filter((d) => d !== drag.source);
+    let index = others.findIndex((d) => { const r = d.getBoundingClientRect(); return drag.y < r.top + r.height / 2; });
+    if (index < 0) index = others.length;
+    const order = others.map((d) => d.dataset.key);
+    order.splice(index, 0, drag.source.dataset.key);
+    const unchanged = order.join() === depts.map((d) => d.dataset.key).join();
+    drag.order = unchanged ? null : order;
+    drag.line.hidden = unchanged;
+    if (unchanged) return;
+    const at = index < others.length
+      ? others[index].getBoundingClientRect().top - drag.gap / 2
+      : others[others.length - 1].getBoundingClientRect().bottom + drag.gap / 2;
+    drag.line.style.top = `${at - drag.list.getBoundingClientRect().top}px`;
+  }
+
+  // Near the top or bottom of the screen the page scrolls, faster the closer the finger is.
+  function autoScrollList() {
+    const drag = listDrag;
+    if (!drag) return;
+    const top = Math.max(0, $('.topbar').getBoundingClientRect().bottom);
+    const bottom = window.innerHeight;
+    const zone = Math.min(80, (bottom - top) / 5);
+    let speed = 0;
+    if (drag.y < top + zone) speed = -(top + zone - drag.y) / zone;
+    else if (drag.y > bottom - zone) speed = (drag.y - (bottom - zone)) / zone;
+    if (speed) {
+      const was = window.scrollY;
+      window.scrollBy(0, Math.round(Math.max(-1, Math.min(1, speed)) * 18));
+      if (window.scrollY !== was) moveListDrag(drag.x, drag.y);
+    }
+    drag.raf = requestAnimationFrame(autoScrollList);
+  }
+
+  function endListDrag(drop) {
+    const drag = listDrag;
+    if (!drag) return;
+    listDrag = null;
+    drag.stop();
+    const letGo = drag.ghost.getBoundingClientRect();
+    drag.ghost.remove();
+    if (drag.line) drag.line.remove();
+    if (drag.target) drag.target.classList.remove('drop-target');
+    drag.source.classList.remove('drag-source');
+    document.body.classList.remove('is-dragging');
+    swallowClick();
+    const from = new Map([[drag.key, letGo]]);
+
+    if (drop && drag.kind === 'dept' && drag.order) {
+      animateList(() => { saveListOrder(drag.order); }, from);
+      return;
+    }
+    const item = drag.kind === 'item' && state.items.find((i) => `item:${i.id}` === drag.key);
+    if (drop && item && drag.target) {
+      const key = drag.target.dataset.key;
+      moveItemToDepartment(item, key === 'other' ? null : key, from);
+      return;
+    }
+    animateList(renderList, from); // back to where it was
+  }
+
+  // An item dragged to another department stays there, and its department is remembered for
+  // the whole household like one chosen with the pencil.
+  async function moveItemToDepartment(item, departmentId, from) {
+    if ((item.department_id || null) === departmentId) return;
+    animateList(() => {
+      item.department_id = departmentId;
+      renderList();
+    }, from);
+    const dept = deptById(departmentId);
+    toast(t('movedTo', item.name, dept ? deptName(dept) : t('other')));
+    await mutate(async () => {
+      await rpc('update_item', { p_id: item.id, p_name: item.name, p_qty: item.qty, p_department_id: departmentId });
+      await rememberDepartment(item.name, departmentId);
+      await loadHistory();
+      renderHistory();
+    });
+  }
+
+  function bindListDrag() {
+    const list = $('#list');
+
+    list.addEventListener('pointerdown', (event) => {
+      if (listDrag || listPress || event.button > 0 || !event.isPrimary) return;
+      const heading = event.target.closest('section.dept > h2');
+      const row = event.target.closest('li.item:not(.done)');
+      let kind = null;
+      let source = null;
+      if (heading) { kind = 'dept'; source = heading.parentElement; }
+      else if (row && !event.target.closest('button')) { kind = 'item'; source = row; }
+      if (!source) return;
+      if (event.target.closest('.drag-handle')) { // the grip lifts at once
+        event.preventDefault();
+        beginListDrag(kind, source, event);
+        return;
+      }
+
+      // A mouse drags once it moves; a finger after holding still for a moment, so that
+      // scrolling the list still works.
+      const press = { x: event.clientX, y: event.clientY, pointerId: event.pointerId, mouse: event.pointerType === 'mouse' };
+      listPress = press;
+      const stop = () => {
+        clearTimeout(press.timer);
+        clearTimeout(press.hint);
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', stop);
+        window.removeEventListener('pointercancel', stop);
+        source.classList.remove('pressing');
+        if (listPress === press) listPress = null;
+      };
+      const onMove = (ev) => {
+        if (ev.pointerId !== press.pointerId) return;
+        const moved = Math.hypot(ev.clientX - press.x, ev.clientY - press.y);
+        if (press.mouse && moved > 6) {
+          stop();
+          beginListDrag(kind, source, ev);
+        } else if (!press.mouse) {
+          if (moved > 10) stop(); // a scroll
+          else { press.cx = ev.clientX; press.cy = ev.clientY; }
+        }
+      };
+      if (!press.mouse) {
+        press.hint = setTimeout(() => source.classList.add('pressing'), 120);
+        press.timer = setTimeout(() => {
+          const point = { clientX: press.cx ?? press.x, clientY: press.cy ?? press.y, pointerId: press.pointerId };
+          stop();
+          beginListDrag(kind, source, point);
+        }, LONG_PRESS_MS);
+      }
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', stop);
+      window.addEventListener('pointercancel', stop);
+    });
+
+    // While dragging with a finger the page must not scroll under it.
+    document.addEventListener('touchmove', (event) => { if (listDrag) event.preventDefault(); }, { passive: false });
+    list.addEventListener('contextmenu', (event) => { if (listDrag || listPress) event.preventDefault(); });
+
+    // Arrow keys on a department's grip move it up or down.
+    list.addEventListener('keydown', (event) => {
+      const handle = event.target.closest('section.dept .drag-handle');
+      if (!handle || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
+      event.preventDefault();
+      const ids = [...list.querySelectorAll('section.dept')].map((d) => d.dataset.key);
+      const key = handle.closest('section.dept').dataset.key;
+      const from = ids.indexOf(key);
+      const to = event.key === 'ArrowUp' ? from - 1 : from + 1;
+      if (to < 0 || to >= ids.length) return;
+      ids.splice(to, 0, ids.splice(from, 1)[0]);
+      animateList(() => { saveListOrder(ids); });
+      list.querySelector(`section.dept[data-key="${key}"] .drag-handle`)?.focus();
     });
   }
 
@@ -2100,13 +2413,9 @@
     $('#orderStore').addEventListener('change', pickOrderStore);
     $('#addDeptForm').addEventListener('submit', addDepartment);
     $('#addStoreForm').addEventListener('submit', addStore);
-    makeSortable($('#deptOrder'), (ids) => saveOrder(ids));
-    // Departments can be dragged in the list too, which changes the chosen store's walking order.
-    makeSortable($('#list'), saveListOrder, {
-      rows: 'section.dept',
-      onStart: () => $('#list').classList.add('sorting'),
-      onEnd: () => $('#list').classList.remove('sorting'),
-    });
+    makeSortable($('#deptOrder'), saveOrder);
+    // In the list, departments are put in walking order and items moved to another department by dragging.
+    bindListDrag();
 
     $('#openArchive').addEventListener('click', openArchive);
     $('#openShare').addEventListener('click', openShare);
