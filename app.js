@@ -181,12 +181,17 @@
     return `e1.${b64u(out)}`;
   }
 
-  async function decryptText(keys, value) {
+  // Opens a sealed text; throws when it cannot be opened with these keys.
+  async function openSealed(keys, value) {
     if (typeof value !== 'string' || !value.startsWith('e1.')) return value; // nothing to open
+    const bytes = unb64u(value.slice(3));
+    const open = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.slice(0, 12), additionalData: utf8.encode(keys.code) }, keys.aes, bytes.slice(12));
+    return fromUtf8.decode(open);
+  }
+
+  async function decryptText(keys, value) {
     try {
-      const bytes = unb64u(value.slice(3));
-      const open = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.slice(0, 12), additionalData: utf8.encode(keys.code) }, keys.aes, bytes.slice(12));
-      return fromUtf8.decode(open);
+      return await openSealed(keys, value);
     } catch {
       return '🔒';
     }
@@ -310,7 +315,11 @@
     if (mine) {
       if (memberIds[c] !== mine.id) { memberIds[c] = mine.id; saveHouseholds(); }
     } else if (memberIds[c] && rows.length) {
-      await removedFromHousehold(c);
+      if (!changingLink) await removedFromHousehold(c, 'removedFromHousehold');
+    } else if (memberIds[c] && !changingLink) {
+      // No members and no household: its secret link has been changed.
+      const household = await rpc('get_household', {}, c);
+      if (!household || !household.length) await removedFromHousehold(c, 'householdGone');
     }
   }
 
@@ -1538,6 +1547,7 @@
         }) : null);
     }));
     $('#membersFounderText').hidden = !founder || !members || members.length < 2;
+    $('#changeLink').hidden = !founder;
     renderMemberBar(members && members.map((m) => m.name));
     if (!$('#householdsDialog').open) return;
     $('#householdList').replaceChildren(...householdCodes.map((c) => {
@@ -1645,14 +1655,90 @@
       renderHouseholds();
       toast(t('memberRemoved', m.name));
     });
+    if (confirm(t('changeLinkAfterRemove', m.name))) await changeSecretLink(false);
+  }
+
+  // ------------------------------------------------- changing the secret link
+  //
+  // A new secret gives the household a new list code and new keys. Every text is opened with
+  // the old key and sealed with the new one in this browser, and the database moves all rows
+  // to the new code at once. The old link stops working on every device; a member joins
+  // again with the new link and is recognised by their name.
+
+  let changingLink = false;
+
+  async function changeSecretLink(ask = true) {
+    if (!isFounder() || changingLink) return;
+    if (ask && !confirm(t('changeLinkConfirm', householdName()))) return;
+    const oldSecret = code;
+    const newSecret = newCode();
+    changingLink = true;
+    busy++;
+    try {
+      const from = await householdKeys(oldSecret);
+      const to = await householdKeys(newSecret);
+      const raw = await callDatabase('export_sealed', { p_code: from.code });
+      const reseal = async (value) => (value === null || value === undefined || value === ''
+        ? null : encryptText(to, await openSealed(from, value)));
+      const data = {
+        name: await reseal(raw.name),
+        departments: await Promise.all(raw.departments.map(async (d) => ({ id: d.id, name: await reseal(d.name), preset: await reseal(d.preset) }))),
+        stores: await Promise.all(raw.stores.map(async (s) => ({ id: s.id, name: await reseal(s.name) }))),
+        archives: await Promise.all(raw.archives.map(async (a) => ({ id: a.id, store_name: await reseal(a.store_name) }))),
+        items: await Promise.all(raw.items.map(async (i) => ({
+          id: i.id, name: await reseal(i.name), qty: await reseal(i.qty), department: await reseal(i.department),
+        }))),
+        members: await Promise.all(raw.members.map(async (m) => {
+          const name = await openSealed(from, m.name);
+          return { id: m.id, name: await encryptText(to, name), tag: await nameTag(to, name) };
+        })),
+        product_departments: await Promise.all(raw.product_departments.map(async (p) => {
+          const name = await openSealed(from, p.name);
+          return {
+            old_tag: p.tag, tag: await nameTag(to, `product:${name.trim().toLowerCase()}`),
+            name: await encryptText(to, name), department: await reseal(p.department),
+          };
+        })),
+      };
+      await callDatabase('rekey_household', { p_code: from.code, p_new_code: to.code, p_data: data });
+    } catch (err) {
+      console.error(err);
+      toast(t('changeLinkFailed'));
+      changingLink = false;
+      busy--;
+      return;
+    }
+
+    // The household is the same, under its new secret on this device.
+    householdCodes[householdCodes.indexOf(oldSecret)] = newSecret;
+    for (const map of [memberIds, householdNames, householdMembers]) {
+      if (oldSecret in map) map[newSecret] = map[oldSecret];
+      delete map[oldSecret];
+    }
+    const storeChoice = localStorage.getItem(storeKey(oldSecret));
+    if (storeChoice) localStorage.setItem(storeKey(newSecret), storeChoice);
+    localStorage.removeItem(storeKey(oldSecret));
+    code = newSecret;
+    saveHouseholds();
+    changingLink = false;
+    busy--;
+    changeCount++;
+    await loadAll().catch(() => {});
+    await loadMembers().catch(() => {});
+    renderAll();
+    renderHouseholds();
+    if ($('#householdsDialog').open) $('#householdsDialog').close();
+    openShare();
+    toast(t('linkChanged'));
   }
 
   // This device's user was removed from a household by its founder: it is forgotten here.
-  async function removedFromHousehold(c) {
+  async function removedFromHousehold(c, message) {
+    if (!householdCodes.includes(c)) return;
     const name = householdName(c);
     delete memberIds[c];
     forgetHousehold(c);
-    alert(t('removedFromHousehold', name));
+    alert(t(message, name));
     if (!householdCodes.length) {
       if ($('#householdsDialog').open) $('#householdsDialog').close();
       code = '';
@@ -2059,6 +2145,7 @@
     });
     $('#logOut').addEventListener('click', logOut);
     $('#copyInviteLink').addEventListener('click', () => copyText(shareUrl()));
+    $('#changeLink').addEventListener('click', () => changeSecretLink());
     $('#loginForm').addEventListener('submit', submitLogin);
     $('#loginLink').addEventListener('input', renderLogin);
     $('#loginCancel').addEventListener('click', hideLogin);
