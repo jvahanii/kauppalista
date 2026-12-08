@@ -289,6 +289,19 @@ input:focus-visible, select:focus-visible, button:focus-visible {
   color: var(--muted);
 }
 .group h2 .count { font-weight: 500; text-transform: none; letter-spacing: 0; }
+/* Departments can be dragged by the grip in their heading; meanwhile only the headings show. */
+.group-end { display: inline-flex; align-items: center; gap: 0.25rem; }
+.group h2 .drag-handle { width: 32px; height: 32px; margin: -0.4rem -0.25rem -0.4rem 0; }
+.group h2 .drag-handle svg { width: 18px; height: 18px; }
+.list.sorting .items { display: none; }
+.list.sorting { gap: 0.4rem; }
+.group.dragging h2 {
+  position: relative;
+  z-index: 2;
+  border-radius: 0 10px 10px 0;
+  background: var(--accent-soft);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+}
 .group.other h2 { border-left-color: var(--line); }
 
 .items { list-style: none; margin: 0; padding: 0; }
@@ -776,6 +789,9 @@ a.help-link { text-decoration: none; color: inherit; }
   background: var(--surface-2); border: 1px solid var(--line); font-size: 0.9rem;
 }
 .members li.me { border-color: var(--accent); background: var(--accent-soft); }
+.members .member-remove { width: 28px; height: 28px; min-height: 0; margin: -0.2rem -0.45rem -0.2rem 0; }
+.members .member-remove svg { width: 14px; height: 14px; }
+.members .member-remove:hover { color: var(--danger); }
 .members .emoji { width: auto; }
 
 @media (max-width: 860px) {

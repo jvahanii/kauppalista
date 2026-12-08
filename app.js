@@ -105,7 +105,7 @@
   let memberIds = readJson(LS.members, {}); // secret -> this person's member id in that household
   let userName = localStorage.getItem(LS.name) || '';
   const householdNames = {}; // secret -> shared name, or null when the household has none yet
-  const householdMembers = {}; // secret -> member names
+  const householdMembers = {}; // secret -> members as { id, name }, the founder first
   let code = ''; // the secret of the open household
 
   const storeKey = (c = code) => `${LS.store}:${c}`;
@@ -297,13 +297,27 @@
   async function loadMembers(c = code) {
     const rows = await rpc('get_members', {}, c);
     const seen = new Set();
-    householdMembers[c] = rows.map((m) => m.name).filter((n) => {
-      const key = String(n).toLowerCase();
+    householdMembers[c] = rows.filter((m) => typeof m.name === 'string').filter((m) => {
+      const key = m.name.toLowerCase();
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
-    });
+    }).map((m) => ({ id: m.id, name: m.name }));
+    // The user is a member under their own name; an id from an older join is set right. If
+    // the household has members but not the user, the founder has removed them.
+    const mine = rows.find((m) => m.id === memberIds[c])
+      || rows.find((m) => typeof m.name === 'string' && m.name.toLowerCase() === userName.toLowerCase());
+    if (mine) {
+      if (memberIds[c] !== mine.id) { memberIds[c] = mine.id; saveHouseholds(); }
+    } else if (memberIds[c] && rows.length) {
+      await removedFromHousehold(c);
+    }
   }
+
+  // The founder of a household is its first member (the one who created it, or after they
+  // have left, the member who has been there longest). Only the founder removes members.
+  const founderId = (c = code) => (householdMembers[c] && householdMembers[c][0] ? householdMembers[c][0].id : null);
+  const isFounder = (c = code) => Boolean(memberIds[c]) && founderId(c) === memberIds[c];
 
   // Joins a household under the user's name; throws `not_found` for a wrong link.
   async function joinWithName(secret, name) {
@@ -688,6 +702,7 @@
   }
 
   function renderList() {
+    if (document.body.classList.contains('is-dragging')) return; // redrawn after the drop
     const list = $('#list');
     const total = state.items.length;
     const done = state.items.filter((i) => i.done).length;
@@ -723,10 +738,13 @@
     for (const group of groups) {
       if (!group.items.length) continue;
       if (group !== bought) group.items.sort(byAdded);
-      sections.push(el('section', { class: `group${group.kind ? ` ${group.kind}` : ''}` },
+      const movable = !group.kind;
+      sections.push(el('section', { class: `group${group.kind ? ` ${group.kind}` : ' dept'}`, dataset: movable ? { id: group.id } : {} },
         el('h2', {},
           el('span', { class: 'group-name' }, emojiSpan(group.emoji), group.name),
-          el('span', { class: 'count', text: String(group.items.length) })),
+          el('span', { class: 'group-end' },
+            el('span', { class: 'count', text: String(group.items.length) }),
+            movable ? el('button', { type: 'button', class: 'icon-btn drag-handle', 'aria-label': t('dragHandle', group.name), html: ICON.grip }) : null)),
         el('ul', { class: 'items' }, group.items.map(renderItem)),
       ));
     }
@@ -1131,8 +1149,16 @@
     });
   }
 
-  async function saveOrder(ids) {
-    const storeId = state.orderStoreId;
+  // The departments with items keep the places of departments in the walking order; the ones
+  // without items stay where they were ("A B C D", with B empty, dragged to "D A C" → "D B A C").
+  function saveListOrder(visibleIds) {
+    const full = orderedDepartments(state.storeId).map((d) => d.id);
+    const moved = new Set(visibleIds);
+    const queue = visibleIds.slice();
+    return saveOrder(full.map((id) => (moved.has(id) ? queue.shift() : id)), state.storeId);
+  }
+
+  async function saveOrder(ids, storeId = state.orderStoreId) {
     if (storeId) {
       const store = state.stores.find((s) => s.id === storeId);
       if (store) store.department_ids = ids;
@@ -1236,62 +1262,73 @@
   }
 
   // Drag and drop with pointer events (works with mouse, touch and pen) plus arrow keys.
-  function makeSortable(list, onDrop) {
+  // rows: the children that move; others (the list's Other and Bought groups) stay where they are.
+  // onStart and onEnd run around a drag, for example to make the rows smaller meanwhile.
+  function makeSortable(list, onDrop, { rows = 'li', onStart = () => {}, onEnd = () => {} } = {}) {
+    const movable = () => [...list.children].filter((c) => c.matches(rows));
+
     list.addEventListener('pointerdown', (event) => {
       const handle = event.target.closest('.drag-handle');
       if (!handle || event.button > 0) return;
-      const row = handle.closest('li');
+      const row = handle.closest(rows);
+      if (!row || row.parentElement !== list) return;
       const pointerId = event.pointerId;
       event.preventDefault();
+      const before = movable().map((c) => c.dataset.id).join();
+      // Keep the grabbed handle under the finger when onStart changes the layout.
+      const top = handle.getBoundingClientRect().top;
+      onStart();
+      const shift = handle.getBoundingClientRect().top - top;
+      if (shift) window.scrollBy(0, shift);
       row.classList.add('dragging');
       document.body.classList.add('is-dragging');
       const scroller = list.closest('.sheet-body');
-      const before = [...list.children].map((c) => c.dataset.id).join();
 
       // Moving the row in the DOM releases pointer capture, so listen on the whole window.
       const onMove = (ev) => {
         if (ev.pointerId !== pointerId) return;
         const y = ev.clientY;
-        let next = null;
-        for (const sibling of list.children) {
-          if (sibling === row) continue;
-          const box = sibling.getBoundingClientRect();
-          if (y < box.top + box.height / 2) { next = sibling; break; }
-        }
+        const others = movable().filter((c) => c !== row);
+        let next = others.find((c) => { const box = c.getBoundingClientRect(); return y < box.top + box.height / 2; });
+        if (!next) next = others.length ? others[others.length - 1].nextElementSibling : row.nextElementSibling;
+        if (next === row) next = row.nextElementSibling;
         if (next !== row.nextElementSibling) list.insertBefore(row, next);
         if (scroller) {
           const box = scroller.getBoundingClientRect();
           if (y < box.top + 40) scroller.scrollTop -= 12;
           else if (y > box.bottom - 40) scroller.scrollTop += 12;
-        }
+        } else if (y < 60) window.scrollBy(0, -12);
+        else if (y > window.innerHeight - 60) window.scrollBy(0, 12);
       };
-      const onEnd = (ev) => {
+      const finish = (ev) => {
         if (ev.pointerId !== pointerId) return;
         if (ev.type === 'pointerup') onMove(ev);
         window.removeEventListener('pointermove', onMove);
-        window.removeEventListener('pointerup', onEnd);
-        window.removeEventListener('pointercancel', onEnd);
+        window.removeEventListener('pointerup', finish);
+        window.removeEventListener('pointercancel', finish);
         row.classList.remove('dragging');
         document.body.classList.remove('is-dragging');
-        const ids = [...list.children].map((c) => c.dataset.id);
+        onEnd();
+        const ids = movable().map((c) => c.dataset.id);
         if (ids.join() !== before) onDrop(ids);
       };
       window.addEventListener('pointermove', onMove);
-      window.addEventListener('pointerup', onEnd);
-      window.addEventListener('pointercancel', onEnd);
+      window.addEventListener('pointerup', finish);
+      window.addEventListener('pointercancel', finish);
     });
 
     list.addEventListener('keydown', (event) => {
       const handle = event.target.closest('.drag-handle');
       if (!handle || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
+      const row = handle.closest(rows);
+      if (!row || row.parentElement !== list) return;
       event.preventDefault();
-      const row = handle.closest('li');
-      const ids = [...list.children].map((c) => c.dataset.id);
+      const ids = movable().map((c) => c.dataset.id);
       const from = ids.indexOf(row.dataset.id);
       const to = event.key === 'ArrowUp' ? from - 1 : from + 1;
       if (to < 0 || to >= ids.length) return;
       ids.splice(to, 0, ids.splice(from, 1)[0]);
-      onDrop(ids).then(() => $(`#deptOrder li[data-id="${row.dataset.id}"] .drag-handle`)?.focus());
+      Promise.resolve(onDrop(ids)).then(() => list.querySelector(`[data-id="${row.dataset.id}"] .drag-handle`)?.focus());
     });
   }
 
@@ -1488,9 +1525,20 @@
     $('#signedInAs').textContent = t('signedInAs', userName);
     $('#membersTitle').textContent = t('membersOf', householdName());
     const members = householdMembers[code];
-    $('#memberList').replaceChildren(...(members || []).map((n) =>
-      el('li', { class: n.toLowerCase() === userName.toLowerCase() ? 'me' : '' }, el('span', { class: 'emoji', 'aria-hidden': 'true', text: '🙂' }), n)));
-    renderMemberBar(members);
+    const founder = isFounder();
+    $('#memberList').replaceChildren(...(members || []).map((m) => {
+      const me = m.id === memberIds[code];
+      return el('li', { class: me ? 'me' : '' },
+        el('span', { class: 'emoji', 'aria-hidden': 'true', text: '🙂' }),
+        m.name,
+        m.id === founderId() ? el('span', { class: 'muted small', text: `(${t('founder')})` }) : null,
+        founder && !me ? el('button', {
+          type: 'button', class: 'icon-btn member-remove', 'aria-label': t('removeMember', m.name), title: t('removeMember', m.name),
+          html: ICON.close, onclick: () => removeMember(m),
+        }) : null);
+    }));
+    $('#membersFounderText').hidden = !founder || !members || members.length < 2;
+    renderMemberBar(members && members.map((m) => m.name));
     if (!$('#householdsDialog').open) return;
     $('#householdList').replaceChildren(...householdCodes.map((c) => {
       const name = householdName(c);
@@ -1585,6 +1633,41 @@
       householdNames[c] = name.trim();
       renderHouseholds();
     });
+  }
+
+  // The founder removes a member. The member's device notices it and forgets the household.
+  async function removeMember(m) {
+    if (!isFounder() || m.id === memberIds[code]) return;
+    if (!confirm(t('removeMemberConfirm', m.name, householdName()))) return;
+    await mutate(async () => {
+      await rpc('remove_member', { p_id: m.id });
+      await loadMembers();
+      renderHouseholds();
+      toast(t('memberRemoved', m.name));
+    });
+  }
+
+  // This device's user was removed from a household by its founder: it is forgotten here.
+  async function removedFromHousehold(c) {
+    const name = householdName(c);
+    delete memberIds[c];
+    forgetHousehold(c);
+    alert(t('removedFromHousehold', name));
+    if (!householdCodes.length) {
+      if ($('#householdsDialog').open) $('#householdsDialog').close();
+      code = '';
+      state.loaded = false;
+      saveHouseholds();
+      showLogin('join');
+      return;
+    }
+    if (c === code) {
+      code = '';
+      await switchHousehold(householdCodes[0]);
+    } else {
+      saveHouseholds();
+    }
+    renderHouseholds();
   }
 
   // Forgets a household on this device and removes the user from its members.
@@ -1919,7 +2002,13 @@
     $('#orderStore').addEventListener('change', pickOrderStore);
     $('#addDeptForm').addEventListener('submit', addDepartment);
     $('#addStoreForm').addEventListener('submit', addStore);
-    makeSortable($('#deptOrder'), saveOrder);
+    makeSortable($('#deptOrder'), (ids) => saveOrder(ids));
+    // Departments can be dragged in the list too, which changes the chosen store's walking order.
+    makeSortable($('#list'), saveListOrder, {
+      rows: 'section.dept',
+      onStart: () => $('#list').classList.add('sorting'),
+      onEnd: () => $('#list').classList.remove('sorting'),
+    });
 
     $('#openArchive').addEventListener('click', openArchive);
     $('#openShare').addEventListener('click', openShare);
