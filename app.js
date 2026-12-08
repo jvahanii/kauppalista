@@ -15,6 +15,7 @@
     secrets: 'ostoslista.secrets', // the secret of every household on this device
     open: 'ostoslista.open', // the secret of the open household
     members: 'ostoslista.members', // household secret -> this person's member id
+    names: 'ostoslista.names', // household secret -> its name, to name it also after it is gone
     name: 'ostoslista.name', // the user's own name
     lang: 'ostoslista.lang',
     store: 'ostoslista.store', // + ':' + household secret
@@ -104,7 +105,7 @@
   let householdCodes = readJson(LS.secrets, []).filter(validCode); // the secrets of this device's households
   let memberIds = readJson(LS.members, {}); // secret -> this person's member id in that household
   let userName = localStorage.getItem(LS.name) || '';
-  const householdNames = {}; // secret -> shared name, or null when the household has none yet
+  const householdNames = readJson(LS.names, {}); // secret -> shared name, or null when the household has none yet
   const householdMembers = {}; // secret -> members as { id, name }, the founder first
   let code = ''; // the secret of the open household
 
@@ -114,6 +115,7 @@
   function saveHouseholds() {
     localStorage.setItem(LS.secrets, JSON.stringify(householdCodes));
     localStorage.setItem(LS.members, JSON.stringify(memberIds));
+    saveHouseholdNames();
     if (code) localStorage.setItem(LS.open, code);
     else localStorage.removeItem(LS.open);
     if (userName) localStorage.setItem(LS.name, userName);
@@ -292,9 +294,19 @@
     return openRows(name, keys, result);
   }
 
+  // Only this device's households, so a forgotten household leaves no name behind.
+  function saveHouseholdNames() {
+    const names = {};
+    for (const c of householdCodes) if (householdNames[c]) names[c] = householdNames[c];
+    localStorage.setItem(LS.names, JSON.stringify(names));
+  }
+
   async function loadHouseholdName(c) {
     const rows = await rpc('get_household', {}, c);
-    householdNames[c] = rows && rows[0] ? rows[0].name : null;
+    if (!Array.isArray(rows) || !rows.length) return; // gone: its name is still known here
+    if (householdNames[c] === rows[0].name) return;
+    householdNames[c] = rows[0].name;
+    saveHouseholdNames();
   }
 
   const loadHouseholdNames = () => Promise.all(householdCodes.map((c) => loadHouseholdName(c).catch(() => {})));
