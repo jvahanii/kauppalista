@@ -23,6 +23,7 @@
   };
   const POLL_MS = 4000;
   const NEW_STORE = '__new_store__'; // the "add a new store" choice in the order dropdown
+  const NEW_DEPT = '__new_dept__'; // the "add a new department" choice in the item's department dropdown
 
   // ---------------------------------------------------------------- helpers
 
@@ -655,8 +656,35 @@
     select.replaceChildren(
       el('option', { value: '', text: `${Products.departmentEmoji(null)} ${t('other')}` }),
       ...orderedDepartments(state.storeId).map((d) => el('option', { value: d.id, text: `${Products.departmentEmoji(d)} ${deptName(d)}` })),
+      el('option', { value: NEW_DEPT, text: t('newDeptOption') }),
     );
     select.value = deptById(value) ? value : '';
+    select.dataset.value = select.value;
+  }
+
+  // The last choice of the department dropdown adds a new department, which then becomes the
+  // chosen one. A name that is already a department chooses that department.
+  async function pickNewDepartment(select) {
+    select.value = select.dataset.value; // until the new department exists
+    const name = (prompt(t('newDeptPrompt'), '') || '').trim();
+    if (!name) return null;
+    const same = state.departments.find((d) => deptName(d).toLowerCase() === name.toLowerCase());
+    const id = same ? same.id : await mutate(async () => {
+      const newId = await rpc('add_department', { p_name: name });
+      await loadDepartments();
+      // It goes last in the store chosen now, as when added in the stores dialog.
+      const store = state.stores.find((s) => s.id === state.storeId);
+      if (store) {
+        const ids = orderedDepartments(store.id).map((d) => d.id);
+        await rpc('set_store_order', { p_store_id: store.id, p_ids: ids });
+        store.department_ids = ids;
+      }
+      renderMain();
+      return newId;
+    });
+    if (!id) return null;
+    fillDeptSelect(select, id);
+    return id;
   }
 
   function renderList() {
@@ -1860,10 +1888,18 @@
 
     let editDeptTouched = false;
     $('#editDialog').addEventListener('close', () => { editDeptTouched = false; });
-    $('#editDept').addEventListener('change', () => { editDeptTouched = true; });
+    $('#editDept').addEventListener('change', async (event) => {
+      const select = event.target;
+      if (select.value === NEW_DEPT && !(await pickNewDepartment(select))) return;
+      select.dataset.value = select.value;
+      editDeptTouched = true;
+    });
     $('#editName').addEventListener('input', () => {
       const guess = editDeptTouched ? null : guessDepartment($('#editName').value);
-      if (guess) $('#editDept').value = guess;
+      if (guess) {
+        $('#editDept').value = guess;
+        $('#editDept').dataset.value = guess;
+      }
     });
 
     $('#storeSelect').addEventListener('change', pickStore);
