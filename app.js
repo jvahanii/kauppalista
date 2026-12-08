@@ -72,6 +72,7 @@
     for (const node of document.querySelectorAll('[data-i18n]')) node.textContent = t(node.dataset.i18n);
     for (const node of document.querySelectorAll('[data-i18n-placeholder]')) node.placeholder = t(node.dataset.i18nPlaceholder);
     for (const node of document.querySelectorAll('[data-i18n-aria]')) node.setAttribute('aria-label', t(node.dataset.i18nAria));
+    for (const node of document.querySelectorAll('[data-i18n-title]')) node.title = t(node.dataset.i18nTitle);
   }
 
   // ------------------------------------------------------------- households
@@ -1337,6 +1338,94 @@
     });
   }
 
+  // ------------------------------------------------------ add many at once
+
+  let importItems = [];
+
+  function openImport(text = '') {
+    $('#importText').value = text;
+    readImport();
+    $('#importDialog').showModal();
+    if (!text) $('#importText').focus();
+  }
+
+  // Reads the pasted recipe or list into rows to check and correct before adding them.
+  function readImport() {
+    const known = new Set([...state.history.map((h) => h.name), ...state.items.map((i) => i.name)]);
+    importItems = Recipe.parse($('#importText').value, {
+      known: [...known],
+      finnish: lang === 'fi',
+      comma: lang === 'fi',
+      knows: Products.knows,
+      isFood: (name) => Boolean(Products.guessPreset(name)),
+    });
+    renderImport();
+  }
+
+  function renderImport() {
+    $('#importRows').replaceChildren(...importItems.map((item) => {
+      const emoji = emojiSpan(itemEmoji(item.name, guessDepartment(item.name)));
+      const box = el('input', { type: 'checkbox', 'aria-label': t('importInclude', item.name) });
+      const name = el('input', { type: 'text', class: 'import-name', maxlength: '100', 'aria-label': t('importName') });
+      const qty = el('input', { type: 'text', class: 'import-qty', maxlength: '30', placeholder: t('qtyPlaceholder'), 'aria-label': t('importQty') });
+      const row = el('li', { class: item.include ? '' : 'off' }, box, emoji, name, qty);
+      box.checked = item.include;
+      name.value = item.name;
+      qty.value = item.qty;
+      box.addEventListener('change', () => {
+        item.include = box.checked;
+        row.classList.toggle('off', !box.checked);
+        countImport();
+      });
+      name.addEventListener('input', () => {
+        item.name = name.value;
+        emoji.textContent = itemEmoji(name.value, guessDepartment(name.value));
+        box.setAttribute('aria-label', t('importInclude', name.value));
+        countImport();
+      });
+      qty.addEventListener('input', () => { item.qty = qty.value; });
+      return row;
+    }));
+    countImport();
+  }
+
+  const importChosen = () => importItems.filter((i) => i.include && i.name.trim())
+    .map((i) => ({ name: i.name.trim(), qty: i.qty.trim() || null }));
+
+  function countImport() {
+    const n = importChosen().length;
+    $('#importAdd').textContent = t('importAdd', n);
+    $('#importAdd').disabled = n === 0;
+  }
+
+  // Adds the chosen rows like the add form does: an item already on the list gets more.
+  async function addImported(event) {
+    event.preventDefault();
+    const chosen = importChosen();
+    if (!chosen.length) return;
+    $('#importDialog').close();
+    await mutate(async () => {
+      let added = 0;
+      for (const { name, qty } of chosen) {
+        const existing = activeItem(name);
+        if (existing) {
+          const raised = raiseQty(existing.qty, usualQty(name), qty);
+          if (raised === null) continue;
+          existing.qty = raised;
+          await rpc('update_item', { p_id: existing.id, p_name: existing.name, p_qty: raised, p_department_id: existing.department_id });
+        } else {
+          const departmentId = guessDepartment(name);
+          const id = await rpc('add_item', { p_name: name, p_qty: qty, p_department_id: departmentId });
+          state.items.push({ id, name, qty, department_id: departmentId, done: false, created_at: new Date().toISOString() });
+        }
+        added++;
+      }
+      await Promise.all([loadItems(), loadHistory()]);
+      renderMain();
+      toast(t('addedN', added));
+    });
+  }
+
   // ----------------------------------------------------------------- share
 
   // The household's secret link: the secret travels after #, which browsers never send to a server.
@@ -1743,6 +1832,18 @@
       if (match && !$('#addQty').value) $('#addQty').placeholder = match.qty || t('qtyPlaceholder');
       else if (!match) $('#addQty').placeholder = t('qtyPlaceholder');
     });
+    // Pasting more than one line opens them for adding all at once.
+    nameInput.addEventListener('paste', (event) => {
+      const text = event.clipboardData ? event.clipboardData.getData('text') : '';
+      if (!/\n/.test(text.trim())) return;
+      event.preventDefault();
+      openImport(text);
+    });
+    $('#openImport').addEventListener('click', () => openImport());
+    $('#openImportForm').addEventListener('click', () => openImport());
+    $('#importText').addEventListener('input', readImport);
+    $('#importForm').addEventListener('submit', addImported);
+
     $('#addForm').addEventListener('submit', async (event) => {
       event.preventDefault();
       const name = nameInput.value;

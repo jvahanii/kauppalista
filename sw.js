@@ -1,6 +1,6 @@
 // Service worker: makes the app installable and lets it open without a network.
 // Network first, so a new version shows up at once; the cache is only a fallback.
-const CACHE = 'ostoslista-v23';
+const CACHE = 'ostoslista-v24';
 const SHELL = [
   './',
   'index.html',
@@ -9,6 +9,7 @@ const SHELL = [
   'app.js',
   'i18n.js',
   'products.js',
+  'recipe.js',
   'config.js',
   'manifest.webmanifest',
   'icons/icon-192.png',

@@ -69,6 +69,10 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
         <span data-i18n="menuStores">Kaupat ja osastot</span>
       </button>
+      <button type="button" class="btn ghost" id="openImport" data-i18n-aria="menuImport">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6v3H9zM9 5H5v15h14V5h-4M8 11h8M8 15h5"/></svg>
+        <span data-i18n="menuImport">Lisää useita</span>
+      </button>
       <button type="button" class="btn ghost" id="openArchive" data-i18n-aria="menuArchive">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v13H4zM3 3h18v4H3zM10 11h4"/></svg>
         <span data-i18n="menuArchive">Vanhat listat</span>
@@ -111,6 +115,9 @@
         <button type="submit" class="btn primary" data-i18n-aria="add">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
           <span data-i18n="add">Lisää</span>
+        </button>
+        <button type="button" class="btn import-btn" id="openImportForm" data-i18n-aria="menuImport" data-i18n-title="menuImport">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6v3H9zM9 5H5v15h14V5h-4M8 11h8M8 15h5"/></svg>
         </button>
         <datalist id="historyNames"></datalist>
       </form>
@@ -222,6 +229,27 @@
     <div class="sheet-body" id="archiveList"></div>
   </dialog>
 
+  <dialog id="importDialog" class="sheet">
+    <form method="dialog" id="importForm" autocomplete="off">
+      <div class="sheet-head">
+        <h2 data-i18n="importTitle">Lisää useita ostoksia</h2>
+        <button type="button" class="icon-btn" data-close data-i18n-aria="close">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div class="sheet-body">
+        <label class="field"><span data-i18n="importLabel">Liitä resepti tai lista</span>
+          <textarea id="importText" rows="5" data-i18n-placeholder="importPlaceholder"></textarea></label>
+        <p class="muted small" data-i18n="importHint"></p>
+        <ul id="importRows" class="import-rows"></ul>
+        <div class="row spread">
+          <button type="button" class="btn" data-close data-i18n="cancel">Peruuta</button>
+          <button type="submit" class="btn primary" id="importAdd"></button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="shareDialog" class="sheet small-sheet">
     <div class="sheet-head">
       <h2 id="shareTitle"></h2>
@@ -285,6 +313,7 @@
   <script src="config.js"></script>
   <script src="i18n.js"></script>
   <script src="products.js"></script>
+  <script src="recipe.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

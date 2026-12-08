@@ -57,7 +57,7 @@
       'kuivahiiva', 'kahvi', 'tee', 'teepuss', 'kaakao', 'öljy', 'oliiviöljy', 'rypsiöljy', 'etikka', 'ketsuppi',
       'sinappi', 'majoneesi', 'kastike', 'pesto', 'säilyke', 'tomaattimurska', 'tomaattipyree', 'tomaattisose',
       'kookosmaito', 'papu', 'pavut', 'kikherne', 'kikherneet', 'linssi', 'linssit', 'tonnikala', 'hunaja', 'hillo',
-      'maapähkinävoi', 'siemen', 'siemenet', 'rusina', 'rusinat', 'liemikuutio', 'fondi', 'tortilla', 'taco', 'salsa',
+      'maapähkinävoi', 'siemen', 'siemenet', 'rusina', 'rusinat', 'liemikuutio', 'fondi', 'curry', 'siirappi', 'kurkuma', 'kumina', 'oregano', 'timjami', 'soijakastike', 'tortilla', 'taco', 'salsa',
       'soija', 'vanilja', 'kaneli', 'kardemumma', 'maissi', 'oliivi', 'oliivit', 'keitto', 'nuudelit', 'kuskus',
       'bulgur', 'kvinoa', 'leseet',
       'flour', 'sugar', 'salt', 'spice', 'rice', 'pasta', 'spaghetti', 'noodle', 'oats', 'oatmeal', 'cereal', 'muesli',
@@ -266,6 +266,16 @@
   window.Products = {
     guessPreset: (name) => bestMatch(name, DEPT_ENTRIES),
     emojiFor: (name) => bestMatch(name, EMOJI_ENTRIES),
+    // Whether a word ends in a known food, give or take a short ending ("porkkana", "sipuli",
+    // "kookoshiutale"). Used to tell basic forms apart when reading a recipe.
+    knows(word) {
+      const w = String(word).toLowerCase();
+      return DEPT_ENTRIES.some(({ word: k }) => {
+        if (k.length < 4 || k.includes(' ')) return false;
+        const at = w.lastIndexOf(k);
+        return at >= 0 && w.length - (at + k.length) <= 2;
+      });
+    },
     departmentEmoji(department) {
       if (!department) return OTHER_EMOJI;
       if (department.preset && DEPT_EMOJI[department.preset]) return DEPT_EMOJI[department.preset];
