@@ -450,8 +450,10 @@
   }
 
   // An item taken off the list without buying it keeps its department for next time, unless a
-  // guess from its name would give the same one anyway.
+  // guess from its name would give the same one anyway. A department chosen by hand is never
+  // replaced here: only choosing another one by hand changes it.
   function keepDepartment(item) {
+    if (state.remembered.has(item.name.trim().toLowerCase())) return Promise.resolve();
     if ((item.department_id || null) === presetDepartment(item.name)) return Promise.resolve();
     return rememberDepartment(item.name, item.department_id);
   }
@@ -911,15 +913,11 @@
     await addItem(h.name, h.qty, departmentFor(h.name, h.department_id));
   }
 
-  // Forgetting an item bought before also forgets the department chosen for it.
+  // Forgetting an item bought before keeps the department chosen for it by hand.
   async function forgetHistory(h) {
     if (!confirm(t('forgetConfirm', h.name))) return;
     await mutate(async () => {
-      const key = h.name.trim().toLowerCase();
-      const keys = await householdKeys(code);
       await rpc('forget_history', { p_ids: h.ids });
-      await rpc('forget_department', { p_tag: await nameTag(keys, `product:${key}`) });
-      state.remembered.delete(key);
       state.history = state.history.filter((x) => x !== h);
       renderHistory();
     });
@@ -990,7 +988,8 @@
     if (!item || !name) return;
     const qty = $('#editQty').value.trim() || null;
     const departmentId = $('#editDept').value || null;
-    const chosenByHand = departmentId !== guessDepartment(name); // not the one it would get anyway
+    // Remembered when changed in the dialog, or when it is not the one the item would get anyway.
+    const chosenByHand = departmentId !== (item.department_id || null) || departmentId !== guessDepartment(name);
     $('#editDialog').close();
     Object.assign(item, { name, qty, department_id: departmentId });
     renderList();
