@@ -694,13 +694,23 @@ body.is-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 
 /* Toast ----------------------------------------------------------------------- */
 
-.toast {
+.toasts {
   position: fixed;
   left: 50%;
   bottom: calc(1.25rem + env(safe-area-inset-bottom));
   transform: translateX(-50%);
   z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  width: max-content;
   max-width: calc(100vw - 2rem);
+  pointer-events: none;
+}
+.toast {
+  pointer-events: auto;
+  max-width: 100%;
   padding: 0.75rem 1.1rem;
   border-radius: 12px;
   background: var(--text);
@@ -708,6 +718,9 @@ body.is-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
   font-weight: 600;
 }
+.toast.notice { display: flex; align-items: center; gap: 0.5rem; padding-right: 0.35rem; }
+.toast.notice .icon-btn { color: inherit; opacity: 0.8; }
+.toast.notice .icon-btn:hover { background: color-mix(in srgb, var(--bg) 18%, transparent); color: inherit; opacity: 1; }
 
 /* Small screens ------------------------------------------------------------------ */
 
@@ -836,7 +849,7 @@ body.is-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 
 /* Login page --------------------------------------------------------------- */
 
-body.logged-out > :not(.login):not(.toast):not(script):not(dialog) { display: none !important; }
+body.logged-out > :not(.login):not(.toasts):not(script):not(dialog) { display: none !important; }
 
 .login {
   min-height: 100dvh;

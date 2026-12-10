@@ -530,6 +530,12 @@
     toastTimer = setTimeout(() => { node.hidden = true; }, 3200);
   }
 
+  // A message that stays on screen until it is closed with its ✕ (or the person signs out).
+  function notice(message) {
+    $('#noticeText').textContent = message;
+    $('#notice').hidden = false;
+  }
+
   async function mutate(fn) {
     busy++;
     changeCount++;
@@ -2019,7 +2025,7 @@
       $('#newHouseholdName').value = '';
       $('#householdsDialog').close();
       await switchHousehold(c);
-      toast(t('created', name));
+      notice(t('created', name));
     });
   }
 
@@ -2201,6 +2207,7 @@
 
   function showLogin(mode, link = '') {
     loginMode = mode;
+    $('#notice').hidden = true;
     const landing = mode === 'join' && !link && !loggedIn();
     document.body.classList.add('logged-out');
     $('#loginView').classList.toggle('landing', landing);
@@ -2357,7 +2364,7 @@
         const c = await newHousehold(t('firstHousehold'), name);
         userName = name;
         await enterApp(c);
-        toast(t('createdFirst', householdName(c)));
+        notice(t('createdFirst', householdName(c)));
         return;
       }
       const secret = await joinLink($('#loginLink').value, name);
@@ -2585,6 +2592,7 @@
     $('#loginCancel').addEventListener('click', hideLogin);
     $('#loginLang').addEventListener('click', () => $('#langToggle').click());
     $('#landingLang').addEventListener('click', () => $('#langToggle').click());
+    $('#closeNotice').addEventListener('click', () => { $('#notice').hidden = true; });
     // The landing page's buttons move to the start card (and its name field) or to a section.
     $('#loginView').addEventListener('click', (event) => {
       const go = event.target.closest('[data-go]');
