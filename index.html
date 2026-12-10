@@ -119,6 +119,13 @@
         <button type="button" class="btn import-btn" id="openImportForm" data-i18n-aria="menuImport" data-i18n-title="menuImport">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6v3H9zM9 5H5v15h14V5h-4M8 11h8M8 15h5"/></svg>
         </button>
+        <div class="add-target" id="addTarget" hidden>
+          <span data-i18n="addingTo">Lisätään osastoon</span>
+          <strong id="addTargetName"></strong>
+          <button type="button" class="icon-btn" id="clearAddTarget" data-i18n-aria="clearAddTarget" data-i18n-title="clearAddTarget">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          </button>
+        </div>
         <datalist id="historyNames"></datalist>
       </form>
 

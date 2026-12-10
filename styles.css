@@ -210,6 +210,22 @@ input:focus-visible, select:focus-visible, button:focus-visible {
   .add-form .import-btn { display: none; }
 }
 .add-name-wrap { position: relative; min-width: 0; }
+/* The department chosen for new items, under the add field. */
+.add-target {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+  padding: 0.1rem 0.1rem 0.1rem 0.85rem;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.add-target strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--accent); font-weight: 600; }
+.add-target .icon-btn { margin-left: auto; width: 34px; height: 34px; color: var(--accent); }
+.add-target .icon-btn svg { width: 18px; height: 18px; }
 .add-emoji {
   position: absolute;
   left: 0.65rem;
@@ -296,7 +312,22 @@ input:focus-visible, select:focus-visible, button:focus-visible {
 .group-end { display: inline-flex; align-items: center; gap: 0.25rem; }
 .group h2 .drag-handle { width: 32px; height: 32px; margin: -0.4rem -0.25rem -0.4rem 0; }
 .group h2 .drag-handle svg { width: 18px; height: 18px; }
-.group.dept > h2 { cursor: grab; }
+/* Clicking a heading chooses the department for new items from the add field. */
+.list .group:not(.bought) > h2 { cursor: pointer; border-radius: 0 10px 10px 0; transition: background-color 0.15s; }
+@media (hover: hover) { .list .group:not(.bought) > h2:hover { background: var(--surface-2); } }
+.group h2 button.group-name {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.list .group.chosen > h2, .list .group.chosen > h2:hover { background: var(--accent-soft); border-left-color: var(--accent); color: var(--accent); }
 .list h2, .list .item { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .group { border-radius: 10px; transition: background-color 0.15s, box-shadow 0.15s, outline-color 0.15s; outline: 2px dashed transparent; outline-offset: 4px; }
 .group.drop-target { background: var(--accent-soft); box-shadow: 0 0 0 4px var(--accent-soft); outline-color: var(--accent); }

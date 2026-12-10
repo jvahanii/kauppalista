@@ -427,6 +427,7 @@
     remembered: new Map(), // product name (lower case) → department chosen for it by hand, null for Other
     storeId: '',
     orderStoreId: '',
+    addTarget: '', // the department new items go to, chosen by clicking its heading: its id, 'other' or ''
     loaded: false,
   };
   let busy = 0;
@@ -474,6 +475,15 @@
     if (chosen !== undefined) return chosen;
     return deptById(own) ? own : guessDepartment(name);
   }
+
+  // The department that items from the add field go to, chosen by clicking its heading in the
+  // list: its id, null for Other, or undefined when none is chosen (or it has been deleted).
+  function addTargetDepartment() {
+    if (state.addTarget === 'other') return null;
+    return state.addTarget && deptById(state.addTarget) ? state.addTarget : undefined;
+  }
+
+  const deptLabel = (id) => `${deptEmoji(id)} ${deptById(id) ? deptName(deptById(id)) : t('other')}`;
 
   // A department chosen by hand is remembered for the product, for the whole household and
   // also after the item has left the list. The name is recognised by a tag, as it is encrypted.
@@ -662,6 +672,43 @@
     renderStoreSelect();
     renderList();
     renderHistory();
+    renderAddTarget();
+  }
+
+  // Under the add field: the department new items go to, with a button that lets go of it.
+  function renderAddTarget() {
+    const id = addTargetDepartment();
+    $('#addTarget').hidden = id === undefined;
+    if (id !== undefined) $('#addTargetName').textContent = deptLabel(id);
+    showAddEmoji();
+  }
+
+  // The emoji in the add field: the typed item's own, or the chosen department's.
+  function showAddEmoji() {
+    const name = $('#addName').value;
+    const chosen = addTargetDepartment();
+    const id = chosen === undefined ? guessDepartment(name) : chosen;
+    $('#addEmoji').textContent = name.trim() ? itemEmoji(name, id) : chosen === undefined ? '🛒' : deptEmoji(chosen);
+  }
+
+  // Clicking a department's heading chooses it for new items; clicking it again lets go of it.
+  function chooseAddTarget(key) {
+    state.addTarget = state.addTarget === key ? '' : key;
+    markAddTarget();
+    renderAddTarget();
+    const id = addTargetDepartment();
+    if (id !== undefined) toast(t('deptChosen', deptLabel(id)));
+  }
+
+  // Marks the chosen department in the list without redrawing it, so that focus stays put.
+  function markAddTarget() {
+    for (const section of document.querySelectorAll('#list section.group:not(.bought)')) {
+      const on = section.dataset.key === state.addTarget;
+      section.classList.toggle('chosen', on);
+      const button = section.querySelector('button.group-name');
+      button.setAttribute('aria-pressed', String(on));
+      button.title = t(on ? 'unchooseDept' : 'chooseDept', button.dataset.name);
+    }
   }
 
   function renderStoreSelect() {
@@ -760,9 +807,17 @@
       if (!group.items.length) continue;
       if (group !== bought) group.items.sort(byAdded);
       const movable = !group.kind;
-      sections.push(el('section', { class: `group${group.kind ? ` ${group.kind}` : ' dept'}`, dataset: { key: group.kind || group.id } },
+      const key = group.kind || group.id;
+      const chosen = group !== bought && key === state.addTarget;
+      const name = [emojiSpan(group.emoji), group.name];
+      sections.push(el('section', { class: `group${group.kind ? ` ${group.kind}` : ' dept'}${chosen ? ' chosen' : ''}`, dataset: { key } },
         el('h2', {},
-          el('span', { class: 'group-name' }, emojiSpan(group.emoji), group.name),
+          group === bought
+            ? el('span', { class: 'group-name' }, name)
+            : el('button', {
+              type: 'button', class: 'group-name', 'aria-pressed': String(chosen),
+              title: t(chosen ? 'unchooseDept' : 'chooseDept', group.name), dataset: { name: group.name },
+            }, name),
           el('span', { class: 'group-end' },
             el('span', { class: 'count', text: String(group.items.length) }),
             movable ? el('button', { type: 'button', class: 'icon-btn drag-handle', 'aria-label': t('dragHandle', group.name), html: ICON.grip }) : null)),
@@ -1646,6 +1701,14 @@
       window.addEventListener('pointercancel', stop);
     });
 
+    // Clicking a heading (not its grip) chooses the department for new items. A click that ends
+    // a drag never gets here: swallowClick stops it.
+    list.addEventListener('click', (event) => {
+      const heading = event.target.closest('section.group:not(.bought) > h2');
+      if (!heading || event.target.closest('.drag-handle')) return;
+      chooseAddTarget(heading.parentElement.dataset.key);
+    });
+
     // While dragging with a finger the page must not scroll under it.
     document.addEventListener('touchmove', (event) => { if (listDrag) event.preventDefault(); }, { passive: false });
     list.addEventListener('contextmenu', (event) => { if (listDrag || listPress) event.preventDefault(); });
@@ -1918,7 +1981,7 @@
     saveHouseholds();
     Object.assign(state, {
       items: [], departments: [], stores: [], history: [], archives: [], remembered: new Map(),
-      storeId: localStorage.getItem(storeKey()) || '', orderStoreId: '', loaded: false,
+      storeId: localStorage.getItem(storeKey()) || '', orderStoreId: '', addTarget: '', loaded: false,
     });
     $('#historySearch').value = '';
     renderAll();
@@ -2343,14 +2406,11 @@
   function bindEvents() {
     const nameInput = $('#addName');
 
-    // A new item goes to the department it was in last time, or one guessed from its name;
-    // it can be moved in the item's edit dialog.
-    const showGuess = () => {
-      $('#addEmoji').textContent = nameInput.value.trim() ? itemEmoji(nameInput.value, guessDepartment(nameInput.value)) : '🛒';
-    };
+    // A new item goes to the department chosen for new items, else to the one it was in last
+    // time, or one guessed from its name; it can be moved in the item's edit dialog.
     nameInput.addEventListener('input', () => {
       const match = state.history.find((h) => h.name.toLowerCase() === nameInput.value.trim().toLowerCase());
-      showGuess();
+      showAddEmoji();
       if (match && !$('#addQty').value) $('#addQty').placeholder = match.qty || t('qtyPlaceholder');
       else if (!match) $('#addQty').placeholder = t('qtyPlaceholder');
     });
@@ -2370,15 +2430,21 @@
       event.preventDefault();
       const name = nameInput.value;
       const qty = $('#addQty').value.trim();
-      const added = await addItem(name, qty, guessDepartment(name));
+      const guess = guessDepartment(name);
+      const chosen = addTargetDepartment();
+      const isNew = !activeItem(name);
+      const added = await addItem(name, qty, chosen === undefined ? guess : chosen);
+      // A department chosen for new items is chosen by hand, so it is remembered for the product.
+      if (added && isNew && chosen !== undefined && chosen !== guess) await mutate(() => rememberDepartment(name, chosen));
       if (added) {
         nameInput.value = '';
         $('#addQty').value = '';
         $('#addQty').placeholder = t('qtyPlaceholder');
-        showGuess();
+        showAddEmoji();
       }
       nameInput.focus();
     });
+    $('#clearAddTarget').addEventListener('click', () => chooseAddTarget(state.addTarget));
 
     let editDeptTouched = false;
     $('#editDialog').addEventListener('close', () => { editDeptTouched = false; });
