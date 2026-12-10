@@ -718,7 +718,9 @@ body.is-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
   font-weight: 600;
 }
-.toast.notice { display: flex; align-items: center; gap: 0.5rem; padding-right: 0.35rem; }
+.toast.notice { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.5rem; padding-right: 0.35rem; }
+.toast.notice #closeNotice { grid-column: 2; grid-row: 1; }
+.toast.notice #noticeCopy { grid-column: 1; justify-self: start; }
 .toast.notice .icon-btn { color: inherit; opacity: 0.8; }
 .toast.notice .icon-btn:hover { background: color-mix(in srgb, var(--bg) 18%, transparent); color: inherit; opacity: 1; }
 

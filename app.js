@@ -531,8 +531,12 @@
   }
 
   // A message that stays on screen until it is closed with its ✕ (or the person signs out).
-  function notice(message) {
+  // Given a household, it also has a button that copies that household's secret link.
+  let noticeHousehold = '';
+  function notice(message, household = '') {
+    noticeHousehold = household;
     $('#noticeText').textContent = message;
+    $('#noticeCopy').hidden = !household;
     $('#notice').hidden = false;
   }
 
@@ -2025,7 +2029,7 @@
       $('#newHouseholdName').value = '';
       $('#householdsDialog').close();
       await switchHousehold(c);
-      notice(t('created', name));
+      notice(t('created', name), c);
     });
   }
 
@@ -2364,7 +2368,7 @@
         const c = await newHousehold(t('firstHousehold'), name);
         userName = name;
         await enterApp(c);
-        notice(t('createdFirst', householdName(c)));
+        notice(t('createdFirst', householdName(c)), c);
         return;
       }
       const secret = await joinLink($('#loginLink').value, name);
@@ -2593,6 +2597,11 @@
     $('#loginLang').addEventListener('click', () => $('#langToggle').click());
     $('#landingLang').addEventListener('click', () => $('#langToggle').click());
     $('#closeNotice').addEventListener('click', () => { $('#notice').hidden = true; });
+    $('#noticeCopy').addEventListener('click', () => {
+      // After the household's link changed or the person left it, the old link is no use.
+      if (householdCodes.includes(noticeHousehold)) copyText(shareUrl(noticeHousehold));
+      else $('#notice').hidden = true;
+    });
     // The landing page's buttons move to the start card (and its name field) or to a section.
     $('#loginView').addEventListener('click', (event) => {
       const go = event.target.closest('[data-go]');
