@@ -858,7 +858,7 @@ body.logged-out > :not(.login):not(.toast):not(script):not(dialog) { display: no
 }
 .login-brand { display: flex; align-items: center; gap: 0.75rem; }
 .login-brand img { border-radius: 14px; }
-.login-brand h1 { margin: 0; font-size: 1.35rem; line-height: 1.2; }
+.login-brand h2 { margin: 0; font-size: 1.35rem; line-height: 1.2; }
 .login-card > p { margin: 0; }
 .login-form { display: flex; flex-direction: column; gap: 0.85rem; }
 a.help-link { text-decoration: none; color: inherit; }
@@ -877,6 +877,206 @@ a.help-link { text-decoration: none; color: inherit; }
 .login-members p { margin: 0; }
 .member-picks { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .member-pick { border-radius: 999px; }
+
+/* Landing page ---------------------------------------------------------------
+   A newcomer at the address sees what the app does around the start card. Without
+   the landing class the start page is only the card, as for an invite link. */
+
+.login:not(.landing) .landing-only { display: none !important; }
+.login:not(.landing) .landing-hero { display: contents; }
+
+.login.landing {
+  display: block;
+  padding: 0 0 env(safe-area-inset-bottom);
+  background:
+    radial-gradient(900px 520px at 0% -10%, var(--accent-soft), transparent 70%),
+    radial-gradient(700px 480px at 100% 20%, color-mix(in srgb, var(--warm) 14%, transparent), transparent 70%),
+    var(--bg);
+  line-height: 1.5;
+}
+.login.landing .login-card .row.spread { display: none; }
+.login.landing .login-card { grid-area: card; width: min(100%, 460px); scroll-margin: 6rem; }
+
+.landing-top, .landing-hero, .landing-section, .landing-footer {
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding-left: max(1.25rem, env(safe-area-inset-left));
+  padding-right: max(1.25rem, env(safe-area-inset-right));
+}
+.landing-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-top: max(0.85rem, env(safe-area-inset-top));
+  padding-bottom: 0.5rem;
+}
+.landing-logo { display: inline-flex; align-items: center; gap: 0.6rem; color: var(--text); font-weight: 700; font-size: 1.2rem; text-decoration: none; }
+.landing-logo img { border-radius: 10px; }
+.landing-nav { display: flex; align-items: center; gap: 0.25rem; }
+.landing-nav .btn.small { white-space: nowrap; }
+@media (max-width: 700px) { .landing-nav .wide-only { display: none; } }
+
+.landing-hero {
+  display: grid;
+  gap: 1.75rem;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "intro" "card" "phone";
+  padding-top: 1.5rem;
+  padding-bottom: 1rem;
+}
+@media (min-width: 920px) {
+  .landing-hero {
+    grid-template-columns: minmax(0, 1fr) 320px;
+    grid-template-areas: "intro phone" "card phone";
+    column-gap: 4.5rem;
+    align-items: start;
+    padding-top: 3rem;
+  }
+}
+.landing-intro { grid-area: intro; }
+.landing-kicker {
+  display: inline-block;
+  margin: 0 0 0.9rem;
+  padding: 0.3rem 0.8rem;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+.landing-intro h1 { margin: 0; font-size: clamp(2rem, 6vw, 3.3rem); line-height: 1.07; letter-spacing: -0.02em; text-wrap: balance; }
+.landing-lead { margin: 1rem 0 0; max-width: 34em; color: var(--muted); font-size: clamp(1.05rem, 2.4vw, 1.22rem); }
+.landing-points { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; margin: 1.25rem 0 0; padding: 0; list-style: none; }
+.landing-points li { display: inline-flex; align-items: center; gap: 0.45rem; font-weight: 600; }
+.landing-points li::before {
+  content: '✓';
+  display: grid;
+  place-items: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 0.8rem;
+}
+
+/* A phone showing a list, drawn with the page's own colours. */
+.landing-phone { grid-area: phone; justify-self: center; width: min(100%, 320px); }
+.phone {
+  padding: 10px;
+  border-radius: 42px;
+  background: #2b1a22;
+  box-shadow: 0 0 0 1px var(--line), 0 30px 60px rgb(120 20 70 / 0.22), 0 8px 18px rgb(0 0 0 / 0.12);
+}
+.phone-screen {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  min-height: 560px;
+  padding: 2.3rem 0.65rem 1rem;
+  border-radius: 33px;
+  overflow: hidden;
+  background: var(--bg);
+  font-size: 0.8rem;
+  line-height: 1.3;
+}
+.mock-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
+.mock-chip { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.3rem 0.65rem; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); font-weight: 700; }
+.mock-chip.soft { border-color: transparent; background: var(--accent-soft); }
+.mock-member { padding: 0.1rem 0.5rem; border: 1px solid var(--accent); border-radius: 999px; font-size: 0.72rem; }
+.mock-member.me { background: var(--accent-soft); }
+.mock-pane { display: flex; flex-direction: column; gap: 0.35rem; padding: 0.6rem; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.mock-add { display: flex; align-items: center; gap: 0.4rem; margin-bottom: 0.2rem; }
+.mock-input { flex: 1; padding: 0.45rem 0.6rem; border: 1px solid var(--line); border-radius: 9px; color: var(--muted); }
+.mock-plus { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-size: 1.1rem; font-weight: 700; }
+.mock-group h4 {
+  display: flex;
+  justify-content: space-between;
+  margin: 0.3rem 0 0.1rem;
+  padding: 0.05rem 0.45rem;
+  border-left: 3px solid var(--accent);
+  color: var(--muted);
+  font-size: 0.66rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.mock-group.bought h4 { border-left-color: var(--line); }
+.mock-item { display: flex; align-items: center; gap: 0.45rem; padding: 0.32rem 0.25rem; border-bottom: 1px solid var(--line); }
+.mock-item:last-child { border-bottom: 0; }
+.mock-box { position: relative; flex: none; width: 16px; height: 16px; border: 2px solid var(--muted); border-radius: 5px; }
+.mock-name { flex: 1; }
+.mock-qty { padding: 0.05rem 0.45rem; border-radius: 999px; background: var(--accent-soft); font-size: 0.7rem; }
+.mock-item.done .mock-name { color: var(--muted); text-decoration: line-through; }
+.mock-item.done .mock-box { border-color: var(--accent); background: var(--accent); }
+.mock-item.done .mock-box::after {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 0;
+  width: 4px;
+  height: 8px;
+  border: solid var(--accent-ink);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.landing-section { padding-top: 3rem; }
+.landing-section > h2, .landing-cta h2 { margin: 0 0 1.25rem; font-size: clamp(1.5rem, 3.6vw, 2.1rem); line-height: 1.15; letter-spacing: -0.01em; text-wrap: balance; }
+.feature-grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); }
+.feature { padding: 1.25rem; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); box-shadow: var(--shadow); }
+.feature-icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 14px; background: var(--accent-soft); font-size: 1.5rem; }
+.feature h3 { margin: 0.9rem 0 0.35rem; font-size: 1.1rem; line-height: 1.25; }
+.feature p { margin: 0; color: var(--muted); }
+
+.steps { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); margin: 0; padding: 0; list-style: none; counter-reset: step; }
+.steps li { position: relative; padding: 1.25rem 1.25rem 1.25rem 4.25rem; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); counter-increment: step; }
+.steps li::before {
+  content: counter(step);
+  position: absolute;
+  left: 1.2rem;
+  top: 1.15rem;
+  display: grid;
+  place-items: center;
+  width: 2.2rem;
+  height: 2.2rem;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 700;
+}
+.steps h3 { margin: 0 0 0.3rem; font-size: 1.05rem; }
+.steps p { margin: 0; color: var(--muted); }
+
+.privacy-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.5rem 1.1rem;
+  padding: 1.5rem;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: linear-gradient(135deg, var(--accent-soft), var(--surface) 70%);
+}
+.privacy-icon { grid-row: span 3; font-size: 2rem; line-height: 1; }
+.privacy-card h2 { margin: 0; font-size: clamp(1.3rem, 3vw, 1.7rem); line-height: 1.2; }
+.privacy-card p { margin: 0; max-width: 46em; }
+
+.landing-cta { padding: 3.5rem 1.25rem 3rem; text-align: center; }
+.landing-cta p { margin: -0.5rem 0 1.25rem; }
+.landing-cta .row { justify-content: center; }
+
+.landing-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding-top: 1.25rem;
+  padding-bottom: 2rem;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
 
 .member-bar {
   display: flex;

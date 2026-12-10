@@ -70,7 +70,7 @@
 
   function applyStaticTexts() {
     document.documentElement.lang = lang;
-    document.title = t('appTitle');
+    document.title = t(onLanding() ? 'landPageTitle' : 'appTitle');
     for (const node of document.querySelectorAll('[data-i18n]')) node.textContent = t(node.dataset.i18n);
     for (const node of document.querySelectorAll('[data-i18n-placeholder]')) node.placeholder = t(node.dataset.i18nPlaceholder);
     for (const node of document.querySelectorAll('[data-i18n-aria]')) node.setAttribute('aria-label', t(node.dataset.i18nAria));
@@ -2195,20 +2195,31 @@
 
   let loginMode = 'join';
 
+  // The start page is a landing page for a newcomer: no household on this device and no
+  // invite link. Someone joining with a link sees only the card.
+  const onLanding = () => !$('#loginView').hidden && $('#loginView').classList.contains('landing');
+
   function showLogin(mode, link = '') {
     loginMode = mode;
+    const landing = mode === 'join' && !link && !loggedIn();
     document.body.classList.add('logged-out');
+    $('#loginView').classList.toggle('landing', landing);
     $('#loginView').hidden = false;
     $('#loginName').value = userName;
     $('#loginLink').value = link;
     $('#loginError').hidden = true;
     applyStaticTexts();
     renderLogin();
+    if (landing) return; // the page starts from the top; "Aloita" takes the visitor to the card
     (userName && mode === 'join' && !link ? $('#loginLink') : userName && link ? $('#loginSubmit') : $('#loginName')).focus();
   }
 
   function renderLogin() {
     const mode = loginMode;
+    if (onLanding()) {
+      $('#loginTitle').textContent = t('landCardTitle');
+      renderLandingPhone();
+    }
     $('#loginIntro').textContent = t(mode === 'name' ? 'loginIntroName' : 'loginIntro');
     $('#loginLinkField').hidden = mode === 'name';
     const hasLink = Boolean($('#loginLink').value.trim());
@@ -2262,8 +2273,44 @@
   }
 
   function hideLogin() {
+    const fromLanding = onLanding();
     document.body.classList.remove('logged-out');
     $('#loginView').hidden = true;
+    $('#loginView').classList.remove('landing');
+    if (fromLanding) window.scrollTo(0, 0); // the list starts from the top, not where the landing page was scrolled
+  }
+
+  // The phone on the landing page shows a list as the app draws it, in the page's language.
+  const LANDING_LIST = [
+    ['produce', [['🍌', 'Banaanit', 'Bananas', '6 kpl', '6 pcs'], ['🥒', 'Kurkku', 'Cucumber'], ['🍅', 'Tomaatit', 'Tomatoes', '500 g', '500 g']]],
+    ['bread', [['🍞', 'Ruisleipä', 'Rye bread']]],
+    ['dairy', [['🥛', 'Maito', 'Milk', '2', '2'], ['🧀', 'Juusto', 'Cheese']]],
+    ['frozen', [['🫐', 'Mustikat', 'Blueberries', '250 g', '250 g']]],
+  ];
+
+  function renderLandingPhone() {
+    const en = lang === 'en';
+    const row = ([emoji, fi, english, qtyFi, qtyEn], done = false) => el('div', { class: `mock-item${done ? ' done' : ''}` },
+      el('span', { class: 'mock-box' }),
+      el('span', { text: emoji }),
+      el('span', { class: 'mock-name', text: en ? english : fi }),
+      qtyFi ? el('span', { class: 'mock-qty', text: en ? qtyEn : qtyFi }) : null);
+    const group = (emoji, name, rows, kind = '') => el('div', { class: `mock-group ${kind}` },
+      el('h4', {}, el('span', { text: `${emoji} ${name}` }), el('span', { text: String(rows.length) })),
+      rows);
+    $('#landingMock').replaceChildren(
+      el('div', { class: 'mock-row' },
+        el('span', { class: 'mock-chip soft', text: `🏠 ${t('firstHousehold')} ▾` }),
+        el('span', { class: 'mock-chip', text: `${t('landMockStore')} ▾` })),
+      el('div', { class: 'mock-row' },
+        el('span', { text: '👥' }),
+        el('span', { class: 'mock-member me', text: `Liisa (${t('you')})` }),
+        el('span', { class: 'mock-member', text: 'Matti' }),
+        el('span', { class: 'mock-member', text: 'Aino' })),
+      el('div', { class: 'mock-pane' },
+        el('div', { class: 'mock-add' }, el('span', { class: 'mock-input', text: `🛒 ${t('addPlaceholder')}` }), el('span', { class: 'mock-plus', text: '+' })),
+        LANDING_LIST.map(([preset, items]) => group(Products.departmentEmoji({ preset }), t('dept')[preset], items.map((i) => row(i)))),
+        group('✅', t('bought'), [row(['☕', 'Kahvi', 'Coffee'], true)], 'bought')));
   }
 
   function loginError(message) {
@@ -2537,6 +2584,19 @@
     $('#loginLink').addEventListener('input', renderLogin);
     $('#loginCancel').addEventListener('click', hideLogin);
     $('#loginLang').addEventListener('click', () => $('#langToggle').click());
+    $('#landingLang').addEventListener('click', () => $('#langToggle').click());
+    // The landing page's buttons move to the start card (and its name field) or to a section.
+    $('#loginView').addEventListener('click', (event) => {
+      const go = event.target.closest('[data-go]');
+      if (!go) return;
+      const behavior = reduceMotion() ? 'auto' : 'smooth';
+      if (go.dataset.go !== 'start') {
+        $(go.dataset.go).scrollIntoView({ behavior, block: 'start' });
+        return;
+      }
+      $('#loginCard').scrollIntoView({ behavior, block: 'center' });
+      $('#loginName').focus({ preventScroll: true });
+    });
 
     window.addEventListener('hashchange', () => {
       if (/ruokakunta=|lista=|ruokakunnat=/.test(location.hash)) openLink(location.hash);

@@ -3,7 +3,17 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Ostoslista</title>
+  <title>Ostoslista – yhteinen kauppalista koko perheelle</title>
+  <meta name="description" content="Koko perheen yhteinen ostoslista. Ostokset järjestyvät kaupan osastojen mukaan, resepti muuttuu listaksi yhdellä liittämisellä, ja listat salataan laitteellasi. Ei tiliä eikä sovelluskauppaa.">
+  <link rel="canonical" href="https://www.ostoslista.app/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Ostoslista">
+  <meta property="og:title" content="Ostoslista – yhteinen kauppalista koko perheelle">
+  <meta property="og:description" content="Koko perheen yhteinen ostoslista, joka järjestyy kaupan osastojen mukaan. Listat salataan laitteellasi.">
+  <meta property="og:url" content="https://www.ostoslista.app/">
+  <meta property="og:image" content="https://www.ostoslista.app/icons/icon-512.png">
+  <meta property="og:locale" content="fi_FI">
+  <meta name="twitter:card" content="summary">
   <meta name="theme-color" content="#c2307a">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -15,37 +25,161 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+  <!-- The start page. Someone without a household on this device who did not come with an
+       invite link sees it as a landing page: what the app does, around the start card. -->
   <section id="loginView" class="login" aria-labelledby="loginTitle" hidden>
-    <div class="login-card">
-      <div class="login-brand">
-        <img src="icons/icon-192.png" alt="" width="56" height="56">
-        <h1 id="loginTitle" data-i18n="loginTitle">Kirjaudu ostoslistaan</h1>
+    <header class="landing-top landing-only">
+      <a class="landing-logo" href="./">
+        <img src="icons/icon-192.png" alt="" width="36" height="36">
+        <span>Ostoslista</span>
+      </a>
+      <nav class="landing-nav">
+        <button type="button" class="btn ghost small wide-only" data-go="#landingFeatures" data-i18n="landNavFeatures">Ominaisuudet</button>
+        <a class="btn ghost small wide-only help-link" href="ohje.html" data-i18n="menuHelp">Käyttöohje</a>
+        <button type="button" class="btn ghost small lang" id="landingLang" data-i18n="languageSwitch">In English</button>
+        <button type="button" class="btn primary small" data-go="start" data-i18n="landNavStart">Aloita</button>
+      </nav>
+    </header>
+
+    <div class="landing-hero">
+      <div class="landing-intro landing-only">
+        <p class="landing-kicker" data-i18n="landKicker">Perheen yhteinen ostoslista</p>
+        <h1 data-i18n="landTitle">Yksi lista koko perheelle – kaupassa osasto kerrallaan</h1>
+        <p class="landing-lead" data-i18n="landLead">Jokainen lisää ostokset samalle listalle omalla puhelimellaan. Ostokset järjestyvät kaupan osastojen mukaan, ja ostetun kuittaat yhdellä napautuksella.</p>
+        <ul class="landing-points">
+          <li data-i18n="landPoint1">Ei tiliä eikä salasanaa</li>
+          <li data-i18n="landPoint2">iPhone, Android ja tietokone</li>
+          <li data-i18n="landPoint3">Salattu laitteellasi</li>
+        </ul>
       </div>
-      <p id="loginIntro" class="muted"></p>
-      <form id="loginForm" class="login-form" autocomplete="off" novalidate>
-        <label class="field"><span data-i18n="yourName">Nimesi</span>
-          <input id="loginName" type="text" required maxlength="40" autocomplete="given-name" enterkeyhint="next"
-                 data-i18n-placeholder="yourNamePlaceholder">
-        </label>
-        <label class="field" id="loginLinkField"><span data-i18n="secretLinkOptional">Ruokakunnan salainen linkki (jos sait sellaisen)</span>
-          <input id="loginLink" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go"
-                 data-i18n-placeholder="secretLinkPlaceholder">
-        </label>
-        <div id="loginMembers" class="login-members" hidden>
-          <p id="loginMembersTitle" class="small"></p>
-          <div id="loginMemberPicks" class="member-picks"></div>
+
+      <div class="login-card" id="loginCard">
+        <div class="login-brand">
+          <img src="icons/icon-192.png" alt="" width="56" height="56">
+          <h2 id="loginTitle" data-i18n="loginTitle">Kirjaudu ostoslistaan</h2>
         </div>
-        <p id="loginError" class="login-error" role="alert" hidden></p>
-        <button type="submit" class="btn primary wide" id="loginSubmit">Liity ruokakuntaan</button>
-      </form>
-      <p class="lock-note small" data-i18n="lockNote"></p>
-      <div class="row spread">
-        <button type="button" class="btn ghost small" id="loginCancel" data-i18n="backToList" hidden>Takaisin listaan</button>
-        <a class="btn ghost small help-link" href="ohje.html" data-i18n="menuHelp">Käyttöohje</a>
-        <button type="button" class="btn ghost small lang" id="loginLang" data-i18n="languageSwitch">In English</button>
+        <p id="loginIntro" class="muted">Kirjoita nimesi. Jos sait toiselta jäseneltä ruokakunnan salaisen linkin, liitä se, niin liityt samaan ruokakuntaan. Ilman linkkiä sinulle luodaan oma uusi ruokakunta.</p>
+        <form id="loginForm" class="login-form" autocomplete="off" novalidate>
+          <label class="field"><span data-i18n="yourName">Nimesi</span>
+            <input id="loginName" type="text" required maxlength="40" autocomplete="given-name" enterkeyhint="next"
+                   data-i18n-placeholder="yourNamePlaceholder" placeholder="Esim. Liisa">
+          </label>
+          <label class="field" id="loginLinkField"><span data-i18n="secretLinkOptional">Ruokakunnan salainen linkki (jos sait sellaisen)</span>
+            <input id="loginLink" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go"
+                   data-i18n-placeholder="secretLinkPlaceholder" placeholder="Liitä linkki tähän">
+          </label>
+          <div id="loginMembers" class="login-members" hidden>
+            <p id="loginMembersTitle" class="small"></p>
+            <div id="loginMemberPicks" class="member-picks"></div>
+          </div>
+          <p id="loginError" class="login-error" role="alert" hidden></p>
+          <button type="submit" class="btn primary wide" id="loginSubmit">Aloita</button>
+        </form>
+        <p class="lock-note small" data-i18n="lockNote">🔒 Listat salataan tällä laitteella ennen tallennusta. Vain ne, joilla on ruokakunnan salainen linkki, voivat lukea niitä – eivät sovelluksen tekijä eivätkä palvelimen ylläpitäjät.</p>
+        <div class="row spread">
+          <button type="button" class="btn ghost small" id="loginCancel" data-i18n="backToList" hidden>Takaisin listaan</button>
+          <a class="btn ghost small help-link" href="ohje.html" data-i18n="menuHelp">Käyttöohje</a>
+          <button type="button" class="btn ghost small lang" id="loginLang" data-i18n="languageSwitch">In English</button>
+        </div>
+      </div>
+
+      <div class="landing-phone landing-only" aria-hidden="true" inert>
+        <div class="phone"><div class="phone-screen" id="landingMock"></div></div>
       </div>
     </div>
+
+    <section class="landing-section landing-only" id="landingFeatures" aria-labelledby="landFeaturesTitle">
+      <h2 id="landFeaturesTitle" data-i18n="landFeaturesTitle">Kaikki, mitä kauppareissulla tarvitaan</h2>
+      <div class="feature-grid">
+        <article class="feature">
+          <span class="feature-icon" aria-hidden="true">👨‍👩‍👧</span>
+          <h3 data-i18n="landF1Title">Yhteinen koko perheelle</h3>
+          <p data-i18n="landF1Text">Kutsu perheenjäsenet ruokakunnan salaisella linkillä. Kaikki näkevät saman listan, ja muutokset näkyvät muillekin muutamassa sekunnissa.</p>
+        </article>
+        <article class="feature">
+          <span class="feature-icon" aria-hidden="true">🗺️</span>
+          <h3 data-i18n="landF2Title">Kaupan kulkujärjestyksessä</h3>
+          <p data-i18n="landF2Text">Ostokset ryhmittyvät osastoittain. Raahaa osastot siihen järjestykseen, jossa kuljet kaupassa. Jokaiselle kaupalle voi tehdä oman järjestyksen.</p>
+        </article>
+        <article class="feature">
+          <span class="feature-icon" aria-hidden="true">🧠</span>
+          <h3 data-i18n="landF3Title">Muistaa, mihin tuote kuuluu</h3>
+          <p data-i18n="landF3Text">Uusi ostos menee oikeaan osastoon nimensä perusteella. Kun siirrät tuotteen toiseen osastoon, valinta muistetaan koko ruokakunnalle.</p>
+        </article>
+        <article class="feature">
+          <span class="feature-icon" aria-hidden="true">🍲</span>
+          <h3 data-i18n="landF4Title">Resepti suoraan listalle</h3>
+          <p data-i18n="landF4Text">Liitä resepti tai valmis lista, niin ainekset tulevat listalle kerralla määrineen. Reseptin taivutusmuodot muuttuvat perusmuotoon: 400 g porkkanaa → Porkkana.</p>
+        </article>
+        <article class="feature">
+          <span class="feature-icon" aria-hidden="true">⭐</span>
+          <h3 data-i18n="landF5Title">Aiemmin ostetut yhdellä napautuksella</h3>
+          <p data-i18n="landF5Text">Usein ostetut löytyvät valmiina tavallisine määrineen. Kauppareissun jälkeen ostetut tallentuvat vanhoihin listoihin, joista ne saa takaisin listalle kerralla.</p>
+        </article>
+        <article class="feature">
+          <span class="feature-icon" aria-hidden="true">📱</span>
+          <h3 data-i18n="landF6Title">Kuin sovellus, ilman sovelluskauppaa</h3>
+          <p data-i18n="landF6Text">Ostoslista toimii selaimessa puhelimella ja tietokoneella. Lisää se kotinäytölle, niin se aukeaa kuin tavallinen sovellus.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="landing-section landing-only" aria-labelledby="landStepsTitle">
+      <h2 id="landStepsTitle" data-i18n="landStepsTitle">Näin pääset alkuun</h2>
+      <ol class="steps">
+        <li>
+          <h3 data-i18n="landS1Title">Kirjoita nimesi</h3>
+          <p data-i18n="landS1Text">Paina Aloita, niin saat oman ruokakunnan ja tyhjän listan. Tiliä ei tarvita.</p>
+        </li>
+        <li>
+          <h3 data-i18n="landS2Title">Kutsu muut</h3>
+          <p data-i18n="landS2Text">Lähetä ruokakunnan salainen linkki perheenjäsenille. Linkin avaamalla he liittyvät samalle listalle.</p>
+        </li>
+        <li>
+          <h3 data-i18n="landS3Title">Lisää kotinäytölle</h3>
+          <p data-i18n="landS3Text">iPhonessa Safarin jakovalikosta Lisää Koti-valikkoon, Androidissa Chromen valikosta Asenna sovellus.</p>
+        </li>
+      </ol>
+    </section>
+
+    <section class="landing-section landing-only" aria-labelledby="landPrivacyTitle">
+      <div class="privacy-card">
+        <span class="privacy-icon" aria-hidden="true">🔒</span>
+        <h2 id="landPrivacyTitle" data-i18n="landPrivacyTitle">Listanne ovat vain teidän</h2>
+        <p data-i18n="landPrivacyText">Ostosten, kauppojen, osastojen ja jäsenten nimet salataan laitteellasi ennen kuin ne lähtevät palvelimelle. Avain on ruokakunnan salaisessa linkissä, joten listoja eivät voi lukea sovelluksen tekijä eivätkä palvelimen ylläpitäjät.</p>
+        <p class="muted" data-i18n="landPrivacyNote">Pidä linkki tallessa: kadonnutta linkkiä ei voi palauttaa.</p>
+      </div>
+    </section>
+
+    <section class="landing-cta landing-only" aria-labelledby="landCtaTitle">
+      <h2 id="landCtaTitle" data-i18n="landCtaTitle">Valmiina seuraavaan kauppareissuun?</h2>
+      <p class="muted" data-i18n="landCtaText">Aloittaminen vie hetken. Kirjoita nimesi, ja lista on valmis.</p>
+      <div class="row">
+        <button type="button" class="btn primary" data-go="start" data-i18n="landCtaButton">Aloita nyt</button>
+        <a class="btn ghost help-link" href="ohje.html" data-i18n="landCtaGuide">Lue käyttöohje</a>
+      </div>
+    </section>
+
+    <footer class="landing-footer landing-only">
+      <span>Ostoslista · ostoslista.app</span>
+      <a class="help-link" href="ohje.html" data-i18n="menuHelp">Käyttöohje</a>
+    </footer>
   </section>
+  <script>
+    // A newcomer (no household on this device, no invite link) gets the landing page in the
+    // first paint, not an empty list while the scripts load. app.js then decides the same.
+    try {
+      const stored = (key) => JSON.parse(localStorage.getItem(key) || '[]');
+      if (!stored('ostoslista.secrets').length && !stored('ostoslista.households').length
+          && !localStorage.getItem('ostoslista.code') && !/ruokakunta=|lista=|ruokakunnat=/.test(location.hash)) {
+        const view = document.getElementById('loginView');
+        document.body.classList.add('logged-out');
+        view.classList.add('landing');
+        view.hidden = false;
+        document.getElementById('loginTitle').textContent = 'Aloita tästä';
+      }
+    } catch { /* app.js decides */ }
+  </script>
 
   <header class="topbar">
     <div class="brand">
