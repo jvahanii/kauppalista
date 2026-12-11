@@ -953,7 +953,7 @@
       // On the list: where it is in the store. Otherwise: when it was last bought.
       const meta = (isOn
         ? [dept ? deptName(dept) : t('other'), t('onListQty', listed.qty)]
-        : [h.qty, boughtWhen(h.bought_at), t('times', h.times)]).filter(Boolean).join(' · ');
+        : [h.qty, boughtWhen(h.bought_at)]).filter(Boolean).join(' · ');
       return el('li', { class: isOn ? 'on-list' : '' },
         el('button', { type: 'button', class: 'hist-add', onclick: () => addFromHistory(h) },
           emojiSpan(itemEmoji(h.name, h.department_id)),
