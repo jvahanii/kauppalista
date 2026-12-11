@@ -587,8 +587,11 @@
     return changed;
   }
 
-  // Past purchases by name, most often bought first. The database cannot group encrypted
-  // names, so it sends the rows (newest first) and they are grouped here.
+  // Compares timestamps, newest first; a missing one goes last.
+  const newestFirst = (a, b) => (a === b ? 0 : !a ? 1 : !b ? -1 : a < b ? 1 : -1);
+
+  // Past purchases by name, most recently bought first (never bought last). The database
+  // cannot group encrypted names, so it sends the rows (newest first) and they are grouped here.
   function groupHistory(rows) {
     const byName = new Map();
     for (const row of rows) {
@@ -604,7 +607,7 @@
       }
     }
     return [...byName.values()]
-      .sort((a, b) => b.times - a.times || (a.last_at < b.last_at ? 1 : a.last_at > b.last_at ? -1 : 0))
+      .sort((a, b) => newestFirst(a.bought_at, b.bought_at) || b.times - a.times || newestFirst(a.last_at, b.last_at))
       .slice(0, 300);
   }
 
