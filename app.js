@@ -594,11 +594,13 @@
     for (const row of rows) {
       const key = row.name.trim().toLowerCase();
       const h = byName.get(key);
+      const bought = row.bought_at || null;
       if (h) {
         h.times++;
         h.ids.push(row.id);
+        if (bought && (!h.bought_at || bought > h.bought_at)) h.bought_at = bought;
       } else {
-        byName.set(key, { name: row.name, qty: row.qty, department_id: row.department_id, times: 1, last_at: row.created_at, ids: [row.id] });
+        byName.set(key, { name: row.name, qty: row.qty, department_id: row.department_id, times: 1, last_at: row.created_at, bought_at: bought, ids: [row.id] });
       }
     }
     return [...byName.values()]
@@ -911,6 +913,21 @@
     if (ok) toast(t('removedFromList', item.name));
   }
 
+  // "bought today", "bought yesterday", "bought 9.12." or, from another year, "bought 9.12.2025".
+  function boughtWhen(at) {
+    if (!at) return t('notBought');
+    const day = new Date(at);
+    const midnight = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const daysAgo = Math.round((midnight(new Date()) - midnight(day)) / 86400000);
+    if (daysAgo <= 0) return t('boughtToday');
+    if (daysAgo === 1) return t('boughtYesterday');
+    const sameYear = day.getFullYear() === new Date().getFullYear();
+    const date = lang === 'fi'
+      ? `${day.getDate()}.${day.getMonth() + 1}.${sameYear ? '' : day.getFullYear()}`
+      : day.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }) });
+    return t('boughtOn', date);
+  }
+
   function renderHistory() {
     const list = $('#history');
     const query = $('#historySearch').value.trim().toLowerCase();
@@ -930,7 +947,10 @@
       const listed = activeItem(h.name);
       const isOn = Boolean(listed);
       const dept = deptById(h.department_id);
-      const meta = [isOn ? null : h.qty, dept ? deptName(dept) : t('other'), isOn ? t('onListQty', listed.qty) : t('times', h.times)].filter(Boolean).join(' · ');
+      // On the list: where it is in the store. Otherwise: when it was last bought.
+      const meta = (isOn
+        ? [dept ? deptName(dept) : t('other'), t('onListQty', listed.qty)]
+        : [h.qty, boughtWhen(h.bought_at), t('times', h.times)]).filter(Boolean).join(' · ');
       return el('li', { class: isOn ? 'on-list' : '' },
         el('button', { type: 'button', class: 'hist-add', onclick: () => addFromHistory(h) },
           emojiSpan(itemEmoji(h.name, h.department_id)),
@@ -1087,7 +1107,13 @@
       state.items = keep ? state.items.filter((i) => !i.done) : [];
       renderMain();
       toast(t('tripSaved'));
+      refreshBoughtDates();
     });
+  }
+
+  // Finishing a trip gives the bought items their purchase date in Bought before.
+  function refreshBoughtDates() {
+    loadHistory().then(renderHistory, (err) => console.warn(err));
   }
 
   // Moves the bought items straight to a new past list; the items not bought stay on the list.
@@ -1099,6 +1125,7 @@
       state.items = state.items.filter((i) => !i.done);
       renderMain();
       toast(t('boughtSaved', done));
+      refreshBoughtDates();
     });
   }
 
