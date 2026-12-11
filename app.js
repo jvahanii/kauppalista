@@ -941,7 +941,11 @@
       list.replaceChildren(el('li', { class: 'muted small', text: t('historyEmpty') }));
       return;
     }
-    const rows = state.history.filter((h) => !query || h.name.toLowerCase().includes(query));
+    // Items already on the list come first; otherwise the most recently bought first.
+    const rows = state.history.filter((h) => !query || h.name.toLowerCase().includes(query))
+      .map((h) => ({ h, on: Boolean(activeItem(h.name)) }))
+      .sort((a, b) => b.on - a.on)
+      .map(({ h }) => h);
     if (!rows.length) {
       list.replaceChildren(el('li', { class: 'muted small', text: t('historyNoMatch') }));
       return;
