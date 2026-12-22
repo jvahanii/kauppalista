@@ -1753,6 +1753,18 @@
       chooseAddTarget(heading.parentElement.dataset.key);
     });
 
+    // With a department chosen for new items, typing anywhere outside a field starts a new item:
+    // the add field takes the focus, and the key that was pressed goes into it.
+    document.addEventListener('keydown', (event) => {
+      if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.key.length !== 1 || event.key === ' ' || listDrag) return;
+      if (addTargetDepartment() === undefined || !loggedIn() || !$('#loginView').hidden) return;
+      if (document.querySelector('dialog[open]')) return;
+      if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]')) return;
+      if ($('.layout').dataset.view !== 'list') setView('list');
+      $('#addName').focus();
+    });
+
     // While dragging with a finger the page must not scroll under it.
     document.addEventListener('touchmove', (event) => { if (listDrag) event.preventDefault(); }, { passive: false });
     list.addEventListener('contextmenu', (event) => { if (listDrag || listPress) event.preventDefault(); });
