@@ -389,6 +389,8 @@ body.is-dragging .item label:hover { background: none; }
   pointer-events: none;
   transition: top 0.12s ease-out;
 }
+.drop-line.item-line { position: fixed; right: auto; z-index: 51; }
+.item-ghost .drag-ghost-body { opacity: 0.8; }
 .drop-line::before {
   content: '';
   position: absolute;

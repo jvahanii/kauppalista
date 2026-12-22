@@ -810,6 +810,9 @@
     const byId = new Map(groups.map((g) => [g.id, g]));
     const walkIndex = (item) => groups.indexOf(byId.get(item.department_id) || other);
     const byAdded = (a, b) => a.created_at.localeCompare(b.created_at);
+    // Within a department, items put in order by dragging come first, in that order; the rest
+    // (new ones) follow, oldest first.
+    const byOrder = (a, b) => (a.sort_order ?? Infinity) - (b.sort_order ?? Infinity) || byAdded(a, b);
     for (const item of state.items) if (!item.done) (byId.get(item.department_id) || other).items.push(item);
     const bought = {
       name: t('bought'), emoji: '✅', kind: 'bought',
@@ -820,7 +823,7 @@
     const sections = [];
     for (const group of groups) {
       if (!group.items.length) continue;
-      if (group !== bought) group.items.sort(byAdded);
+      if (group !== bought) group.items.sort(byOrder);
       const movable = !group.kind;
       const key = group.kind || group.id;
       const chosen = group !== bought && key === state.addTarget;
@@ -1445,10 +1448,11 @@
   // --------------------------------------------------- dragging in the list
   //
   // A department moves by its heading: at once by the grip, or by a long press (with a mouse,
-  // by pressing and moving) anywhere on the heading. An item not yet bought moves to another
-  // department the same way by its row. Nothing in the list moves while dragging: a copy
-  // follows the finger, a line shows where the department would go, and the department the
-  // item would go to lights up. On the drop everything glides to its new place.
+  // by pressing and moving) anywhere on the heading. An item not yet bought moves the same way
+  // by its row, to another place in its department or into another department. Nothing in the
+  // list moves while dragging: a copy follows the finger, a line shows where the department or
+  // item would go, and another department the item would go to lights up. On the drop
+  // everything glides to its new place.
 
   const LONG_PRESS_MS = 300;
   let listDrag = null; // the drag going on
@@ -1542,10 +1546,9 @@
     source.classList.remove('pressing');
     source.classList.add('drag-source');
     document.body.classList.add('is-dragging');
-    if (kind === 'dept') {
-      drag.line = el('div', { class: 'drop-line', hidden: true });
-      list.append(drag.line);
-    }
+    drag.line = el('div', { class: `drop-line${kind === 'item' ? ' item-line' : ''}`, hidden: true });
+    // An item's line is always near the finger, so it is drawn above the copy, not under it.
+    (kind === 'item' ? document.body : list).append(drag.line);
     // A short buzz where the phone allows it (only after the page has been tapped once).
     if (navigator.vibrate && navigator.userActivation?.hasBeenActive) navigator.vibrate(10);
 
@@ -1582,8 +1585,9 @@
     else findDeptPlace(drag);
   }
 
-  // The department an item would move to: the one under the finger, but not its own one nor
-  // the bought items.
+  // Where an item would go: the department under the finger (not the bought items), and in it
+  // before the first other item whose middle is below the finger. In its own department this
+  // puts it in another place; another department lights up as well.
   function findItemTarget(drag) {
     const box = drag.list.getBoundingClientRect();
     let target = null;
@@ -1596,17 +1600,36 @@
       }
       if (nearest > 40) target = null;
     }
-    if (target === drag.home) target = null;
+    let order = null;
+    let at = 0;
+    if (target) {
+      const rows = [...target.querySelectorAll('li.item')];
+      const others = rows.filter((r) => r !== drag.source);
+      let index = others.findIndex((r) => { const b = r.getBoundingClientRect(); return drag.y < b.top + b.height / 2; });
+      if (index < 0) index = others.length;
+      order = others.map((r) => r.dataset.id);
+      order.splice(index, 0, drag.source.dataset.id);
+      if (target === drag.home && order.join() === rows.map((r) => r.dataset.id).join()) {
+        target = null;
+        order = null;
+      } else {
+        at = index < others.length ? others[index].getBoundingClientRect().top : others[others.length - 1].getBoundingClientRect().bottom;
+      }
+    }
+    drag.order = order;
+    drag.line.hidden = !target;
+    if (target) Object.assign(drag.line.style, { top: `${at}px`, left: `${box.left}px`, width: `${box.width}px` });
     if (target === drag.target) return;
     if (drag.target) drag.target.classList.remove('drop-target');
     drag.target = target;
+    const away = target && target !== drag.home;
     const badge = drag.ghost.querySelector('.drag-badge');
-    if (target) {
+    if (away) {
       target.classList.add('drop-target');
       const words = [...target.querySelector('.group-name').childNodes].map((n) => n.textContent.trim());
       badge.textContent = `→ ${words.filter(Boolean).join(' ')}`;
     }
-    badge.hidden = !target;
+    badge.hidden = !away;
   }
 
   // Where a department would go: before the first other department whose middle is below the finger.
@@ -1664,26 +1687,48 @@
       return;
     }
     const item = drag.kind === 'item' && state.items.find((i) => `item:${i.id}` === drag.key);
-    if (drop && item && drag.target) {
+    if (drop && item && drag.target && drag.order) {
+      if (drag.target === drag.home) {
+        saveItemOrder(drag.order, from);
+        return;
+      }
       const key = drag.target.dataset.key;
-      moveItemToDepartment(item, key === 'other' ? null : key, from);
+      moveItemToDepartment(item, key === 'other' ? null : key, from, drag.order);
       return;
     }
     animateList(renderList, from); // back to where it was
   }
 
-  // An item dragged to another department stays there, and its department is remembered for
-  // the whole household like one chosen with the pencil.
-  async function moveItemToDepartment(item, departmentId, from) {
+  // The items of one department in the order given, for the whole household.
+  function orderItems(ids) {
+    ids.forEach((id, index) => {
+      const item = state.items.find((i) => i.id === id);
+      if (item) item.sort_order = index + 1;
+    });
+  }
+
+  async function saveItemOrder(ids, from) {
+    animateList(() => {
+      orderItems(ids);
+      renderList();
+    }, from);
+    await mutate(() => rpc('set_item_order', { p_ids: ids }));
+  }
+
+  // An item dragged to another department stays there, in the place it was dropped, and its
+  // department is remembered for the whole household like one chosen with the pencil.
+  async function moveItemToDepartment(item, departmentId, from, order = null) {
     if ((item.department_id || null) === departmentId) return;
     animateList(() => {
       item.department_id = departmentId;
+      if (order) orderItems(order);
       renderList();
     }, from);
     const dept = deptById(departmentId);
     toast(t('movedTo', item.name, dept ? deptName(dept) : t('other')));
     await mutate(async () => {
       await rpc('update_item', { p_id: item.id, p_name: item.name, p_qty: item.qty, p_department_id: departmentId });
+      if (order) await rpc('set_item_order', { p_ids: order });
       await rememberDepartment(item.name, departmentId);
       await loadHistory();
       renderHistory();
@@ -1778,6 +1823,23 @@
     // While dragging with a finger the page must not scroll under it.
     document.addEventListener('touchmove', (event) => { if (listDrag) event.preventDefault(); }, { passive: false });
     list.addEventListener('contextmenu', (event) => { if (listDrag || listPress) event.preventDefault(); });
+
+    // Alt + up or down arrow moves an item not yet bought within its department.
+    list.addEventListener('keydown', (event) => {
+      if (!event.altKey || event.ctrlKey || event.metaKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
+      const row = event.target.closest('li.item:not(.done)');
+      if (!row || listDrag) return;
+      event.preventDefault();
+      const ids = [...row.parentElement.children].map((r) => r.dataset.id);
+      const from = ids.indexOf(row.dataset.id);
+      const to = event.key === 'ArrowUp' ? from - 1 : from + 1;
+      if (to < 0 || to >= ids.length) return;
+      ids.splice(to, 0, ids.splice(from, 1)[0]);
+      const focused = event.target.matches('input') ? 'input' : null;
+      saveItemOrder(ids);
+      const moved = list.querySelector(`li.item[data-id="${row.dataset.id}"]`);
+      (focused && moved?.querySelector(focused))?.focus();
+    });
 
     // Arrow keys on a department's grip move it up or down.
     list.addEventListener('keydown', (event) => {
