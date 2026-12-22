@@ -1746,11 +1746,14 @@
     });
 
     // Clicking a heading (not its grip) chooses the department for new items. A click that ends
-    // a drag never gets here: swallowClick stops it.
+    // a drag never gets here: swallowClick stops it. On a touch screen the add field then takes
+    // the focus, so the keyboard opens for typing the new item (a phone has no keys to press
+    // first); this has to happen within the tap, or the phone does not open the keyboard.
     list.addEventListener('click', (event) => {
       const heading = event.target.closest('section.group:not(.bought) > h2');
       if (!heading || event.target.closest('.drag-handle')) return;
       chooseAddTarget(heading.parentElement.dataset.key);
+      if (addTargetDepartment() !== undefined && matchMedia('(hover: none) and (pointer: coarse)').matches) $('#addName').focus();
     });
 
     // With a department chosen for new items, typing anywhere outside a field starts a new item:
