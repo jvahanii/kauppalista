@@ -1758,8 +1758,15 @@
 
     // With a department chosen for new items, typing anywhere outside a field starts a new item:
     // the add field takes the focus, and the key that was pressed goes into it.
+    // Escape lets go of the chosen department, unless it closes something else first.
     document.addEventListener('keydown', (event) => {
       if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.key === 'Escape') {
+        if (listDrag || addTargetDepartment() === undefined || document.querySelector('dialog[open]')) return;
+        if ($('#openMenu').getAttribute('aria-expanded') === 'true' || !$('#loginView').hidden) return;
+        chooseAddTarget(state.addTarget);
+        return;
+      }
       if (event.key.length !== 1 || event.key === ' ' || listDrag) return;
       if (addTargetDepartment() === undefined || !loggedIn() || !$('#loginView').hidden) return;
       if (document.querySelector('dialog[open]')) return;
