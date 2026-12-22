@@ -1847,12 +1847,58 @@
   // ------------------------------------------------------ add many at once
 
   let importItems = [];
+  let importFetch = 0; // which recipe fetch is the latest; an older one's result is dropped
+
+  const WEB_ADDRESS = /^https?:\/\/\S+$/i;
 
   function openImport(text = '') {
+    importFetch++;
+    importStatus('');
+    $('#importText').readOnly = false;
     $('#importText').value = text;
     readImport();
-    $('#importDialog').showModal();
+    if (!$('#importDialog').open) $('#importDialog').showModal();
     if (!text) $('#importText').focus();
+  }
+
+  function importStatus(message, problem = false) {
+    $('#importStatus').textContent = message;
+    $('#importStatus').classList.toggle('problem', problem);
+    $('#importStatus').hidden = !message;
+  }
+
+  // A pasted web address is read as a recipe page: the recipe function fetches the page and
+  // gives back its ingredient lines, which are then read like a pasted recipe.
+  async function importFromLink(address) {
+    openImport();
+    const run = importFetch;
+    importStatus(t('importFetching'));
+    $('#importText').readOnly = true;
+    let message = t('importFetchFailed');
+    let problem = true;
+    try {
+      const res = await fetch(`${CFG.url}/functions/v1/recipe`, {
+        method: 'POST',
+        headers: { apikey: CFG.key, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: address }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (run !== importFetch) return;
+      if (res.ok && Array.isArray(data.ingredients) && data.ingredients.length) {
+        $('#importText').value = data.ingredients.join('\n');
+        readImport();
+        message = data.title ? t('importFrom', data.title) : '';
+        problem = false;
+      } else if (res.status === 404) {
+        message = t('importNoRecipe');
+      }
+    } catch (err) {
+      console.warn(err);
+    }
+    if (run !== importFetch) return;
+    $('#importText').readOnly = false;
+    importStatus(message, problem);
+    if (problem) $('#importText').focus();
   }
 
   // Reads the pasted recipe or list into rows to check and correct before adding them.
@@ -2506,12 +2552,24 @@
       if (match && !$('#addQty').value) $('#addQty').placeholder = match.qty || t('qtyPlaceholder');
       else if (!match) $('#addQty').placeholder = t('qtyPlaceholder');
     });
-    // Pasting more than one line opens them for adding all at once.
+    // Pasting more than one line opens them for adding all at once, and so does pasting the
+    // address of a recipe page, whose ingredients are fetched.
     nameInput.addEventListener('paste', (event) => {
       const text = event.clipboardData ? event.clipboardData.getData('text') : '';
+      if (WEB_ADDRESS.test(text.trim())) {
+        event.preventDefault();
+        importFromLink(text.trim());
+        return;
+      }
       if (!/\n/.test(text.trim())) return;
       event.preventDefault();
       openImport(text);
+    });
+    $('#importText').addEventListener('paste', (event) => {
+      const text = event.clipboardData ? event.clipboardData.getData('text') : '';
+      if ($('#importText').value.trim() || !WEB_ADDRESS.test(text.trim())) return;
+      event.preventDefault();
+      importFromLink(text.trim());
     });
     $('#openImport').addEventListener('click', () => openImport());
     $('#openImportForm').addEventListener('click', () => openImport());
