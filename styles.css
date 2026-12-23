@@ -320,7 +320,7 @@ input:focus-visible, select:focus-visible, button:focus-visible {
 }
 .list-head #progress { margin-left: auto; }
 
-.group.bought { margin-top: 0.5rem; }
+.group.bought { margin-top: 0.25rem; }
 .group.bought h2 { border-left-color: var(--line); }
 
 .choice { display: flex; flex-direction: column; gap: 0.5rem; margin: 0; padding: 0; border: 0; }
@@ -341,7 +341,7 @@ input:focus-visible, select:focus-visible, button:focus-visible {
 
 /* List --------------------------------------------------------------------- */
 
-.list { position: relative; display: flex; flex-direction: column; gap: 0.75rem; }
+.list { position: relative; display: flex; flex-direction: column; gap: 0.4rem; }
 
 .empty { padding: 2rem 1rem; text-align: center; color: var(--muted); }
 
@@ -350,8 +350,8 @@ input:focus-visible, select:focus-visible, button:focus-visible {
   align-items: baseline;
   justify-content: space-between;
   gap: 0.5rem;
-  margin: 0 0 0.25rem;
-  padding: 0.25rem 0.25rem 0.25rem 0.75rem;
+  margin: 0;
+  padding: 0.1rem 0.25rem 0.1rem 0.75rem;
   border-left: 4px solid var(--accent);
   font-size: 0.85rem;
   text-transform: uppercase;
@@ -484,8 +484,8 @@ body.is-dragging .item label:hover { background: none; }
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  min-height: 52px;
-  padding: 0.25rem 0.5rem;
+  min-height: 38px;
+  padding: 0.1rem 0.5rem;
   cursor: pointer;
   border-radius: 10px;
   -webkit-tap-highlight-color: transparent;
@@ -498,11 +498,11 @@ body.is-dragging .item label:hover { background: none; }
   appearance: none;
   -webkit-appearance: none;
   flex: none;
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   margin: 0;
   border: 2px solid var(--muted);
-  border-radius: 8px;
+  border-radius: 7px;
   display: grid;
   place-items: center;
   background: var(--surface);
@@ -520,7 +520,8 @@ body.is-dragging .item label:hover { background: none; }
 .item input[type="checkbox"]:checked { background: var(--accent); border-color: var(--accent); }
 .item input[type="checkbox"]:checked::after { opacity: 1; }
 
-.item .name { flex: 1; min-width: 0; font-size: 1.05rem; overflow-wrap: anywhere; }
+.item .name { flex: 1; min-width: 0; font-size: 1.05rem; line-height: 1.25; overflow-wrap: anywhere; }
+.item > .icon-btn { height: 36px; }
 .qty {
   flex: none;
   padding: 0.1rem 0.6rem;
@@ -533,7 +534,7 @@ body.is-dragging .item label:hover { background: none; }
 .stepper { flex: none; display: flex; align-items: center; gap: 0.1rem; }
 .stepper .qty { min-width: 2.25rem; text-align: center; }
 .stepper .qty.implied { color: var(--muted); font-weight: 500; background: transparent; }
-.step-btn { width: 40px; height: 40px; }
+.step-btn { width: 40px; height: 36px; }
 .step-btn svg { width: 18px; height: 18px; }
 @media (max-width: 400px) {
   .step-btn { width: 30px; }
@@ -865,10 +866,9 @@ body.is-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
   /* Nothing bought yet: the Lista tab already shows the count, so the row is left out. */
   .list-head:has(#finishTrip[hidden]) { display: none; }
   .list-head:has(#finishTrip[hidden]) + .list { margin-top: 0.6rem; }
-  .list { gap: 0.5rem; }
-  .group h2 { margin-bottom: 0.1rem; padding-block: 0.1rem; }
-  .item label { min-height: 44px; padding-block: 0.15rem; }
-  .item > .icon-btn { height: 40px; }
+  .list { gap: 0.3rem; }
+  .group h2 { padding-block: 0.05rem; }
+  .item label { min-height: 36px; padding-block: 0.05rem; }
   .done-actions { margin-top: 0.75rem; padding-top: 0.75rem; }
 
   dialog.sheet, dialog.small-sheet {
