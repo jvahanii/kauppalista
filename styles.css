@@ -201,6 +201,15 @@ input:focus-visible, select:focus-visible, button:focus-visible {
   grid-template-columns: minmax(0, 1fr) 6.5rem auto auto;
   gap: 0.5rem;
 }
+/* While an item is typed or a department is chosen, the form stays below the header, so that the
+   department can be in view at the same time. The shadow covers the list around the form. */
+.add-form:focus-within, .add-form.has-target {
+  position: sticky;
+  top: calc(var(--topbar-height, 4rem) + 0.5rem);
+  z-index: 9;
+  background: var(--surface);
+  box-shadow: 0 0 0 0.5rem var(--surface);
+}
 /* Adding many at once: next to the add form on a computer, in the ⋯ menu on a phone. */
 .add-form .import-btn { padding-inline: 0.75rem; }
 @media (min-width: 861px) {
@@ -253,6 +262,51 @@ input:focus-visible, select:focus-visible, button:focus-visible {
 .archive li .emoji { font-size: 1.1rem; }
 .sortable li .emoji { font-size: 1.15rem; }
 .add-name::-webkit-calendar-picker-indicator { display: none !important; }
+
+/* Finding an item on the list: the field and, under it, the matches. */
+.find { position: relative; margin-top: 0.5rem; }
+.find .search { padding-left: 2.6rem; }
+.find-icon {
+  position: absolute;
+  left: 0.8rem;
+  top: 22px;
+  width: 20px;
+  height: 20px;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+.find-box {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  left: 0;
+  right: 0;
+  z-index: 8;
+  max-height: min(20rem, 45dvh);
+  overflow-y: auto;
+  padding: 0.35rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.18);
+}
+.find-box ul { list-style: none; margin: 0; padding: 0; }
+.find-box p { margin: 0; }
+.find-box p:not(:empty) { padding: 0.5rem; }
+.find-box li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0.25rem 0.5rem;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.find-box li:hover { background: var(--surface-2); }
+.find-box li[aria-selected="true"] { background: var(--accent-soft); }
+.find-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.find-box li .small { max-width: 50%; text-align: right; }
+.find-box li.done .find-name { text-decoration: line-through; color: var(--muted); }
 
 .list-head {
   display: flex;
@@ -437,6 +491,8 @@ body.is-dragging .item label:hover { background: none; }
   -webkit-tap-highlight-color: transparent;
 }
 .item label:hover { background: var(--surface-2); }
+/* The item just chosen in the search. */
+.item.found label, .item.found label:hover { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
 
 .item input[type="checkbox"] {
   appearance: none;

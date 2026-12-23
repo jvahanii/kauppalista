@@ -694,6 +694,7 @@
   function renderAddTarget() {
     const id = addTargetDepartment();
     $('#addTarget').hidden = id === undefined;
+    $('#addForm').classList.toggle('has-target', id !== undefined);
     if (id !== undefined) $('#addTargetName').textContent = deptLabel(id);
     showAddEmoji();
   }
@@ -784,6 +785,34 @@
     return id;
   }
 
+  const byAdded = (a, b) => a.created_at.localeCompare(b.created_at);
+  // Within a department, items with a place in its order come first, in that order; the rest
+  // follow, oldest first.
+  const byOrder = (a, b) => (a.sort_order ?? Infinity) - (b.sort_order ?? Infinity) || byAdded(a, b);
+
+  // The items still to buy in a department (null for Other), in the order they are shown.
+  function departmentItems(id) {
+    const home = (item) => (deptById(item.department_id) ? item.department_id : null);
+    return state.items.filter((i) => !i.done && home(i) === (id || null)).sort(byOrder);
+  }
+
+  // Scrolls a department (null for Other) into view below the add field, which stays at the top
+  // of the screen meanwhile. Nothing moves when its heading and first item are already in view.
+  function showDepartment(id) {
+    const section = $(`#list section.group[data-key="${id || 'other'}"]`);
+    if (!section) return;
+    const form = $('#addForm').getBoundingClientRect();
+    const top = section.getBoundingClientRect().top;
+    const end = section.querySelector('.item').getBoundingClientRect().bottom;
+    const view = window.visualViewport;
+    const bottom = view ? view.offsetTop + view.height : window.innerHeight; // above a phone's keyboard
+    if (top >= form.bottom && end <= bottom) return;
+    window.scrollTo({
+      top: window.scrollY + top - $('.topbar').offsetHeight - form.height - 16,
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+    });
+  }
+
   function renderList() {
     if (document.body.classList.contains('is-dragging')) return; // redrawn after the drop
     const list = $('#list');
@@ -793,6 +822,7 @@
     $('#listBadge').textContent = total - done || '';
     $('#doneActions').hidden = done === 0;
     $('#finishTrip').hidden = done === 0;
+    renderFind();
 
     if (!state.loaded) {
       list.replaceChildren(el('p', { class: 'empty', text: t('loading') }));
@@ -809,10 +839,6 @@
     groups.push(other);
     const byId = new Map(groups.map((g) => [g.id, g]));
     const walkIndex = (item) => groups.indexOf(byId.get(item.department_id) || other);
-    const byAdded = (a, b) => a.created_at.localeCompare(b.created_at);
-    // Within a department, items put in order by dragging come first, in that order; the rest
-    // (new ones) follow, oldest first.
-    const byOrder = (a, b) => (a.sort_order ?? Infinity) - (b.sort_order ?? Infinity) || byAdded(a, b);
     for (const item of state.items) if (!item.done) (byId.get(item.department_id) || other).items.push(item);
     const bought = {
       name: t('bought'), emoji: '✅', kind: 'bought',
@@ -845,10 +871,109 @@
     list.replaceChildren(...sections);
   }
 
+  // ------------------------------------------------- finding an item on the list
+
+  let findActive = ''; // the id of the match that Enter chooses
+  let findOpen = false;
+  let foundId = ''; // the item just chosen, highlighted for a moment
+  let foundTimer = 0;
+
+  // The matches: names that start with the text first, items still to buy before bought ones.
+  function findMatches() {
+    const query = $('#findItem').value.trim().toLowerCase();
+    if (!query) return [];
+    const starts = (item) => item.name.toLowerCase().startsWith(query);
+    return state.items.filter((i) => i.name.toLowerCase().includes(query))
+      .sort((a, b) => a.done - b.done || starts(b) - starts(a) || a.name.localeCompare(b.name, lang));
+  }
+
+  // The search field and its matches; the field is there whenever the list has items.
+  function renderFind() {
+    const input = $('#findItem');
+    $('#find').hidden = !state.items.length;
+    if (!state.items.length) input.value = '';
+    const open = findOpen && Boolean(input.value.trim());
+    const matches = open ? findMatches() : [];
+    if (!matches.some((i) => i.id === findActive)) findActive = matches.length ? matches[0].id : '';
+    $('#findBox').hidden = !open;
+    $('#findNone').textContent = open && !matches.length ? t('findNoMatch') : '';
+    $('#findResults').replaceChildren(...matches.map((item) => el('li', {
+      id: `find-${item.id}`, role: 'option', 'aria-selected': String(item.id === findActive),
+      class: item.done ? 'done' : '', dataset: { id: item.id },
+    },
+    emojiSpan(itemEmoji(item.name, item.department_id)),
+    el('span', { class: 'find-name', text: item.name }),
+    el('span', { class: 'muted small', text: [item.qty, item.done ? t('findBought') : deptLabel(item.department_id)].filter(Boolean).join(' · ') }))));
+    input.setAttribute('aria-expanded', String(open && matches.length > 0));
+    if (findActive) input.setAttribute('aria-activedescendant', `find-${findActive}`);
+    else input.removeAttribute('aria-activedescendant');
+  }
+
+  function closeFind(clear) {
+    if (clear) $('#findItem').value = '';
+    findOpen = false;
+    findActive = '';
+    renderFind();
+  }
+
+  // Scrolls to the item and highlights it. Its checkbox takes the focus, which also closes a
+  // phone's keyboard, so on a computer the space bar then marks the item bought.
+  function goToItem(id) {
+    const row = $(`#list .item[data-id="${id}"]`);
+    if (!row) return;
+    closeFind(true);
+    for (const other of document.querySelectorAll('#list .item.found')) other.classList.remove('found');
+    foundId = id;
+    row.classList.add('found');
+    clearTimeout(foundTimer);
+    foundTimer = setTimeout(() => {
+      foundId = '';
+      $('#list .item.found')?.classList.remove('found');
+    }, 3000);
+    row.querySelector('input').focus({ preventScroll: true });
+    row.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }
+
+  function bindFind() {
+    const input = $('#findItem');
+    const results = $('#findResults');
+    input.addEventListener('input', () => { findOpen = true; findActive = ''; renderFind(); results.scrollTop = 0; });
+    input.addEventListener('focus', () => { findOpen = true; renderFind(); });
+    input.addEventListener('blur', () => closeFind(false));
+    input.addEventListener('keydown', (event) => {
+      if (event.isComposing) return;
+      if (event.key === 'Escape') {
+        if (!input.value) return;
+        event.preventDefault();
+        closeFind(true);
+      } else if (event.key === 'Enter') {
+        event.preventDefault();
+        findOpen = true;
+        renderFind();
+        if (findActive) goToItem(findActive);
+      } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        findOpen = true;
+        const ids = findMatches().map((i) => i.id);
+        if (!ids.length) return;
+        const step = event.key === 'ArrowDown' ? 1 : -1;
+        findActive = ids[(ids.indexOf(findActive) + step + ids.length) % ids.length];
+        renderFind();
+        document.getElementById(`find-${findActive}`)?.scrollIntoView({ block: 'nearest' });
+      }
+    });
+    // Pressing the matches keeps the focus in the field, so they do not close before the click.
+    $('#findBox').addEventListener('mousedown', (event) => event.preventDefault());
+    results.addEventListener('click', (event) => {
+      const option = event.target.closest('[role="option"]');
+      if (option) goToItem(option.dataset.id);
+    });
+  }
+
   function renderItem(item) {
     const checkbox = el('input', { type: 'checkbox', checked: item.done, onchange: (e) => toggleDone(item.id, e.target.checked) });
     const steps = stepper(item);
-    return el('li', { class: `item${item.done ? ' done' : ''}`, dataset: { id: item.id } },
+    return el('li', { class: `item${item.done ? ' done' : ''}${item.id === foundId ? ' found' : ''}`, dataset: { id: item.id } },
       el('label', {},
         checkbox,
         emojiSpan(itemEmoji(item.name, item.department_id)),
@@ -1049,7 +1174,8 @@
     return Boolean(ok);
   }
 
-  async function addItem(name, qty, departmentId) {
+  // With `first`, a new item goes to the top of its department instead of the end.
+  async function addItem(name, qty, departmentId, first = false) {
     name = name.trim();
     if (!name) return false;
     const existing = activeItem(name);
@@ -1057,8 +1183,17 @@
     const ok = await mutate(async () => {
       const id = await rpc('add_item', { p_name: name, p_qty: qty || null, p_department_id: departmentId || null });
       state.items.push({ id, name, qty: qty || null, department_id: departmentId || null, done: false, created_at: new Date().toISOString() });
+      const others = first ? departmentItems(departmentId).map((i) => i.id).filter((i) => i !== id) : [];
+      if (others.length) orderItems([id, ...others]);
       renderList();
       renderHistory();
+      if (others.length) {
+        // The item is on the list even if its place cannot be saved.
+        await rpc('set_item_order', { p_ids: [id, ...others] }).catch((err) => {
+          if (err.stale) throw err;
+          console.warn('order not saved', err);
+        });
+      }
       await Promise.all([loadItems(), loadHistory()]);
       return true;
     });
@@ -1798,7 +1933,7 @@
       const heading = event.target.closest('section.group:not(.bought) > h2');
       if (!heading || event.target.closest('.drag-handle')) return;
       chooseAddTarget(heading.parentElement.dataset.key);
-      if (addTargetDepartment() !== undefined && matchMedia('(hover: none) and (pointer: coarse)').matches) $('#addName').focus();
+      if (addTargetDepartment() !== undefined && matchMedia('(hover: none) and (pointer: coarse)').matches) $('#addName').focus({ preventScroll: true });
     });
 
     // With a department chosen for new items, typing anywhere outside a field starts a new item:
@@ -1817,7 +1952,7 @@
       if (document.querySelector('dialog[open]')) return;
       if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]')) return;
       if ($('.layout').dataset.view !== 'list') setView('list');
-      $('#addName').focus();
+      $('#addName').focus({ preventScroll: true });
     });
 
     // While dragging with a finger the page must not scroll under it.
@@ -2667,7 +2802,8 @@
       const guess = guessDepartment(name);
       const chosen = addTargetDepartment();
       const isNew = !activeItem(name);
-      const added = await addItem(name, qty, chosen === undefined ? guess : chosen);
+      const target = chosen === undefined ? guess : chosen;
+      const added = await addItem(name, qty, target, true);
       // A department chosen for new items is chosen by hand, so it is remembered for the product.
       if (added && isNew && chosen !== undefined && chosen !== guess) await mutate(() => rememberDepartment(name, chosen));
       if (added) {
@@ -2676,7 +2812,8 @@
         $('#addQty').placeholder = t('qtyPlaceholder');
         showAddEmoji();
       }
-      nameInput.focus();
+      nameInput.focus({ preventScroll: true });
+      if (added && isNew) showDepartment(target);
     });
     $('#clearAddTarget').addEventListener('click', () => chooseAddTarget(state.addTarget));
 
@@ -2698,6 +2835,15 @@
 
     $('#storeSelect').addEventListener('change', pickStore);
     $('#historySearch').addEventListener('input', renderHistory);
+    bindFind();
+    // While typing an item for a chosen department, the department is kept in view.
+    nameInput.addEventListener('input', () => {
+      if (nameInput.value && addTargetDepartment() !== undefined) showDepartment(addTargetDepartment());
+    });
+    // The add field sticks right below the header, whose height depends on the screen.
+    const placeForm = () => document.documentElement.style.setProperty('--topbar-height', `${$('.topbar').offsetHeight}px`);
+    placeForm();
+    new ResizeObserver(placeForm).observe($('.topbar'));
     $('#finishTrip').addEventListener('click', finishTrip);
     $('#tripForm').addEventListener('submit', confirmTrip);
     $('#saveBought').addEventListener('click', saveBought);

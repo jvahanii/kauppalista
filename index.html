@@ -263,6 +263,18 @@
         <datalist id="historyNames"></datalist>
       </form>
 
+      <!-- Finds an item already on the list: choosing one scrolls to it and highlights it. -->
+      <div class="find" id="find" hidden>
+        <svg class="find-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+        <input id="findItem" class="search" type="search" role="combobox" aria-expanded="false" aria-controls="findResults"
+               aria-autocomplete="list" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" maxlength="100"
+               data-i18n-placeholder="findItem" data-i18n-aria="findItem" placeholder="Etsi listalta…">
+        <div class="find-box" id="findBox" hidden>
+          <ul id="findResults" role="listbox" data-i18n-aria="findItem"></ul>
+          <p id="findNone" class="muted small" role="status"></p>
+        </div>
+      </div>
+
       <div class="list-head">
         <button type="button" class="btn primary" id="finishTrip" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>
