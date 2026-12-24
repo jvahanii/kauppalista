@@ -78,6 +78,7 @@ button, input, select { font: inherit; color: inherit; }
 .btn.ghost:hover { background: var(--surface-2); }
 .btn.small { min-height: 36px; font-size: 0.85rem; font-weight: 500; white-space: normal; text-align: left; }
 .btn.danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, transparent); background: transparent; }
+.btn:disabled { opacity: 0.55; cursor: default; }
 
 .icon-btn {
   display: inline-grid;
@@ -160,8 +161,35 @@ input:focus-visible, select:focus-visible, button:focus-visible {
   font-weight: 600;
   cursor: pointer;
 }
-.household-pick .label { flex: 1; overflow-wrap: anywhere; }
+.household-pick .label { flex: 1; display: grid; line-height: 1.3; overflow-wrap: anywhere; }
+.household-pick .small { font-weight: 400; }
 .current-mark { color: var(--accent); display: inline-grid; }
+
+/* Joining or creating a household: rows under the list that open their form in place. */
+.add-household { margin-top: 0.35rem; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.add-household:has([aria-expanded="true"]) { border-color: var(--accent); }
+.add-household-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: 100%;
+  min-height: 56px;
+  padding: 0.35rem 1.1rem 0.35rem 0.75rem;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  text-align: left;
+  font-weight: 600;
+  cursor: pointer;
+}
+.add-household-btn:hover { background: var(--surface-2); }
+.add-household-btn svg { margin: 0 6px; color: var(--accent); } /* as wide as the households' 🏠 */
+.add-household-btn .label { flex: 1; min-width: 0; display: grid; line-height: 1.3; }
+.add-household-btn .small { font-weight: 400; }
+.add-household-btn .chevron { width: 16px; height: 16px; margin: 0; color: var(--muted); }
+.add-household-btn[aria-expanded="true"] .chevron { transform: rotate(180deg); }
+.add-household form { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.25rem 0.75rem 0.75rem; }
+.add-household .inline-form { margin-top: 0; }
 
 .store-picker { display: flex; align-items: center; gap: 0.5rem; font-weight: 600; }
 .store-picker select { font-weight: 600; max-width: 14rem; }
@@ -779,6 +807,16 @@ body.is-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
   font-weight: 600;
 }
+/* A message given while a window is open: over the window's dimmed surroundings. */
+dialog > .toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(1.25rem + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 1;
+  width: max-content;
+  max-width: calc(100vw - 2rem);
+}
 .toast.notice { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.5rem; padding-right: 0.35rem; }
 .toast.notice #closeNotice { grid-column: 2; grid-row: 1; }
 .toast.notice #noticeCopy { grid-column: 1; justify-self: start; }
@@ -879,6 +917,8 @@ body.is-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
     border-radius: 18px 18px 0 0;
     padding-bottom: env(safe-area-inset-bottom);
   }
+  /* Windows fill the bottom of a phone's screen, so their messages come to the top. */
+  dialog > .toast { top: calc(0.6rem + env(safe-area-inset-top)); bottom: auto; }
 }
 
 @media (max-width: 480px) {

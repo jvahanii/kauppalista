@@ -341,15 +341,45 @@
     </div>
     <div class="sheet-body">
       <section>
-        <p class="muted small" data-i18n="householdsHint"></p>
         <ul id="householdList" class="plain-list households"></ul>
-      </section>
-      <section>
-        <h3 data-i18n="newHousehold">Uusi ruokakunta</h3>
-        <form class="inline-form" id="newHouseholdForm" autocomplete="off">
-          <input id="newHouseholdName" type="text" required maxlength="60" data-i18n-placeholder="newHouseholdPlaceholder" data-i18n-aria="newHousehold">
-          <button type="submit" class="btn primary" data-i18n="create">Luo</button>
-        </form>
+        <!-- One more household: each row opens its form in place, one at a time. -->
+        <div class="add-household">
+          <button type="button" class="add-household-btn" aria-expanded="false" aria-controls="joinForm">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h5v16h-5M10 8l4 4-4 4M14 12H4"/></svg>
+            <span class="label">
+              <span data-i18n="joinHousehold">Liity ruokakuntaan</span>
+              <span class="muted small" data-i18n="joinHint">Jäseneltä saamallasi linkillä</span>
+            </span>
+            <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <form id="joinForm" autocomplete="off" hidden>
+            <div class="inline-form">
+              <input id="joinCode" type="text" required autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go"
+                     data-i18n-placeholder="secretLinkPlaceholder" data-i18n-aria="secretLink" aria-describedby="joinAs">
+              <button type="submit" class="btn primary" id="joinSubmit" data-i18n="join">Liity</button>
+            </div>
+            <p id="joinError" class="login-error" role="alert" hidden></p>
+            <p id="joinAs" class="muted small"></p>
+          </form>
+        </div>
+        <div class="add-household">
+          <button type="button" class="add-household-btn" aria-expanded="false" aria-controls="newHouseholdForm">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            <span class="label">
+              <span data-i18n="createHousehold">Luo uusi ruokakunta</span>
+              <span class="muted small" data-i18n="createHint">Esimerkiksi mökille tai mummolaan</span>
+            </span>
+            <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <form id="newHouseholdForm" autocomplete="off" hidden>
+            <div class="inline-form">
+              <input id="newHouseholdName" type="text" required maxlength="60" enterkeyhint="go"
+                     data-i18n-placeholder="newHouseholdPlaceholder" data-i18n-aria="newHousehold">
+              <button type="submit" class="btn primary" data-i18n="create">Luo</button>
+            </div>
+            <p class="muted small" data-i18n="householdsHint"></p>
+          </form>
+        </div>
       </section>
       <section>
         <h3 id="membersTitle">Jäsenet</h3>
@@ -360,14 +390,6 @@
           <button type="button" class="btn primary" id="copyInviteLink">Kopioi salainen linkki</button>
           <button type="button" class="btn" id="changeLink" data-i18n="changeLink" hidden>Vaihda salainen linkki</button>
         </div>
-      </section>
-      <section>
-        <h3 data-i18n="joinOther">Liity toiseen ruokakuntaan</h3>
-        <form class="inline-form" id="joinForm" autocomplete="off">
-          <input id="joinCode" type="text" required autocapitalize="off" autocorrect="off" spellcheck="false"
-                 data-i18n-placeholder="secretLinkPlaceholder" data-i18n-aria="secretLink">
-          <button type="submit" class="btn" data-i18n="join">Liity</button>
-        </form>
       </section>
       <section class="account">
         <span id="signedInAs" class="muted small"></span>

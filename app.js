@@ -128,15 +128,20 @@
   }
 
   // The household in a secret link (#ruokakunta=<secret>), a link of the version before
-  // encryption (#lista=<code>), or a bare secret.
+  // encryption (#lista=<code>), or a bare secret. The text can be a whole message: the full stop
+  // after a link is not part of it, and the last link counts, as a new one may have been pasted
+  // after one that did not work.
   function linkIn(text) {
     text = String(text || '').trim();
-    const found = text.match(/ruokakunta=([^&\s]+)/);
+    const found = text.match(/.*ruokakunta=([\w%-]+)/s);
     const legacy = text.match(/(?:lista|ruokakunnat)=([^&\s,]+)/);
     let value = found ? found[1] : legacy ? legacy[1] : text;
     try { value = decodeURIComponent(value); } catch { /* keep as typed */ }
     return validCode(value) ? { secret: value, legacy: !found && Boolean(legacy) } : null;
   }
+
+  // The secret link alone, without the words around it, or '' when the text has none.
+  const linkInMessage = (text) => (text.match(/\S*#(?:ruokakunta|ruokakunnat|lista)=[\w%-]+/) || [''])[0];
 
   // ------------------------------------------------------------- encryption
 
@@ -543,6 +548,9 @@
   let toastTimer;
   function toast(message) {
     const node = $('#toast');
+    // An open window covers the page and the messages on it, so then the message is shown in the window.
+    const place = $('dialog[open]') || $('.toasts');
+    if (node.parentNode !== place) place.prepend(node);
     node.textContent = message;
     node.hidden = false;
     clearTimeout(toastTimer);
@@ -2155,7 +2163,7 @@
       const res = await fetch(`${CFG.url}/functions/v1/recipe`, {
         method: 'POST',
         headers: { apikey: CFG.key, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: address }),
+        body: JSON.stringify({ url: address.replace(/#.*$/, '') }), // a household's secret is after the #
       });
       const data = await res.json().catch(() => ({}));
       if (run !== importFetch) return;
@@ -2285,6 +2293,7 @@
     $('#copyInviteLink').textContent = t('copyInviteLink', householdName());
     $('#openHouseholds').setAttribute('aria-label', `${t('switchHousehold')}: ${householdName()}`);
     $('#signedInAs').textContent = t('signedInAs', userName);
+    $('#joinAs').textContent = t('joinAs', userName);
     $('#membersTitle').textContent = t('membersOf', householdName());
     const members = householdMembers[code];
     const founder = isFounder();
@@ -2303,13 +2312,15 @@
     $('#changeLink').hidden = !founder;
     renderMemberBar(members && members.map((m) => m.name));
     if (!$('#householdsDialog').open) return;
+    const twins = sameNamed();
     $('#householdList').replaceChildren(...householdCodes.map((c) => {
       const name = householdName(c);
       const isOpen = c === code;
+      const who = twins.includes(c) && householdMembers[c] ? householdMembers[c].map((m) => m.name).join(', ') : '';
       return el('li', { class: isOpen ? 'current' : '' },
         el('button', { type: 'button', class: 'household-pick', 'aria-current': isOpen ? 'true' : null, onclick: () => pickHousehold(c) },
           el('span', { class: 'emoji', 'aria-hidden': 'true', text: '🏠' }),
-          el('span', { class: 'label', text: name }),
+          el('span', { class: 'label' }, name, who ? el('span', { class: 'muted small', text: who }) : null),
           isOpen ? el('span', { class: 'current-mark', html: ICON.check, title: t('openNow') }) : null,
         ),
         el('button', { type: 'button', class: 'icon-btn', 'aria-label': t('rename', name), html: ICON.edit, onclick: () => renameHousehold(c) }),
@@ -2332,10 +2343,30 @@
       isMe(n) ? el('span', { class: 'muted small', text: `(${t('you')})` }) : null)));
   }
 
+  // Under the list of households, a row for joining one and a row for creating one open their
+  // form, one at a time. The field gets the focus at once, which also opens a phone's keyboard.
+  function openHouseholdForm(opened) {
+    for (const row of document.querySelectorAll('.add-household-btn')) {
+      const form = document.getElementById(row.getAttribute('aria-controls'));
+      row.setAttribute('aria-expanded', String(row === opened));
+      form.hidden = row !== opened;
+    }
+    if (opened) $('input', opened.parentNode).focus();
+  }
+
+  // Everyone's first household is called Koti, so joining another can bring a second one of the
+  // same name. Such households are told apart by their members.
+  const sameNamed = () => householdCodes.filter((c) => householdCodes.some((x) => x !== c && householdName(x) === householdName(c)));
+
   async function openHouseholds() {
+    openHouseholdForm(null);
+    $('#joinForm').reset();
+    $('#newHouseholdForm').reset();
+    $('#joinError').hidden = true;
     $('#householdsDialog').showModal();
     renderHouseholds();
-    await Promise.all([loadHouseholdNames(), loadMembers().catch(() => {})]);
+    const membersOf = [...new Set([code, ...sameNamed()])];
+    await Promise.all([loadHouseholdNames(), ...membersOf.map((c) => loadMembers(c).catch(() => {}))]);
     renderHouseholds();
   }
 
@@ -2762,18 +2793,57 @@
   }
 
   // Signed in already: a new secret link only needs to be joined, no second login.
+  // Returns what went wrong in words for the user, or nothing when the household is open.
   async function joinWhileSignedIn(text) {
+    const link = linkIn(text);
+    const wasIn = Boolean(link) && householdCodes.includes(link.secret);
     try {
       const secret = await joinLink(text, userName);
       $('#householdsDialog').close();
       if (secret !== code) await switchHousehold(secret);
-      toast(t('joinedNamed', householdName(secret)));
-      return true;
+      toast(t(wasIn ? 'alreadyIn' : 'joinedNamed', householdName(secret)));
+      return '';
     } catch (err) {
       if (!err.userMessage) console.error(err);
-      toast(err.userMessage || t('errorNetwork'));
-      return false;
+      return err.userMessage || t('errorNetwork');
     }
+  }
+
+  // Joining from the household menu: a problem is told under the field, where the link can be fixed.
+  async function joinFromMenu(event) {
+    event.preventDefault();
+    $('#joinError').hidden = true;
+    $('#joinSubmit').disabled = true;
+    const problem = await joinWhileSignedIn($('#joinCode').value);
+    $('#joinSubmit').disabled = false;
+    if (!problem) return;
+    if (!$('#householdsDialog').open || $('#joinForm').hidden) { // closed while the link was being checked
+      toast(problem);
+      return;
+    }
+    $('#joinError').textContent = problem;
+    $('#joinError').hidden = false;
+    $('#joinCode').focus();
+    $('#joinError').scrollIntoView({ block: 'nearest' });
+  }
+
+  // An address put where items are added is not an item. A household's link is meant for joining:
+  // the household menu opens with the link in its join form, and the secret in it goes nowhere.
+  // From other pages the ingredients are fetched. Returns whether the text was an address.
+  function openAddress(text) {
+    const link = linkInMessage(text);
+    if (link) offerToJoin(link);
+    else if (WEB_ADDRESS.test(text.trim())) importFromLink(text.trim());
+    else return false;
+    return true;
+  }
+
+  function offerToJoin(link) {
+    if ($('#importDialog').open) $('#importDialog').close();
+    openHouseholds();
+    openHouseholdForm($('.add-household-btn[aria-controls="joinForm"]'));
+    $('#joinCode').value = link;
+    $('#joinSubmit').focus();
   }
 
   // A secret link opened on this device: open the household if it is already here,
@@ -2787,7 +2857,7 @@
       return true;
     }
     if (userName) {
-      joinWhileSignedIn(`${location.origin}${location.pathname}${hash}`);
+      joinWhileSignedIn(`${location.origin}${location.pathname}${hash}`).then((problem) => { if (problem) toast(problem); });
       return true;
     }
     showLogin('join', `${location.origin}${location.pathname}${hash}`);
@@ -2828,12 +2898,11 @@
       else if (!match) $('#addQty').placeholder = t('qtyPlaceholder');
     });
     // Pasting more than one line opens them for adding all at once, and so does pasting the
-    // address of a recipe page, whose ingredients are fetched.
+    // address of a recipe page, whose ingredients are fetched. A household's link opens joining.
     nameInput.addEventListener('paste', (event) => {
       const text = event.clipboardData ? event.clipboardData.getData('text') : '';
-      if (WEB_ADDRESS.test(text.trim())) {
+      if (openAddress(text)) {
         event.preventDefault();
-        importFromLink(text.trim());
         return;
       }
       if (!/\n/.test(text.trim())) return;
@@ -2842,9 +2911,7 @@
     });
     $('#importText').addEventListener('paste', (event) => {
       const text = event.clipboardData ? event.clipboardData.getData('text') : '';
-      if ($('#importText').value.trim() || !WEB_ADDRESS.test(text.trim())) return;
-      event.preventDefault();
-      importFromLink(text.trim());
+      if (!$('#importText').value.trim() && openAddress(text)) event.preventDefault();
     });
     $('#openImport').addEventListener('click', () => openImport());
     $('#openImportForm').addEventListener('click', () => openImport());
@@ -2854,6 +2921,11 @@
     $('#addForm').addEventListener('submit', async (event) => {
       event.preventDefault();
       const name = nameInput.value;
+      if (openAddress(name)) { // a phone's keyboard can put in a copied address without a paste event
+        nameInput.value = '';
+        showAddEmoji();
+        return;
+      }
       const qty = $('#addQty').value.trim();
       const guess = guessDepartment(name);
       const chosen = addTargetDepartment();
@@ -2961,11 +3033,12 @@
     });
 
     $('#openHouseholds').addEventListener('click', openHouseholds);
+    for (const row of document.querySelectorAll('.add-household-btn')) {
+      row.addEventListener('click', () => openHouseholdForm(row.getAttribute('aria-expanded') === 'true' ? null : row));
+    }
     $('#newHouseholdForm').addEventListener('submit', createHousehold);
-    $('#joinForm').addEventListener('submit', async (event) => {
-      event.preventDefault();
-      if (await joinWhileSignedIn($('#joinCode').value)) $('#joinCode').value = '';
-    });
+    $('#joinForm').addEventListener('submit', joinFromMenu);
+    $('#joinCode').addEventListener('input', () => { $('#joinError').hidden = true; });
     $('#logOut').addEventListener('click', logOut);
     $('#copyInviteLink').addEventListener('click', () => copyText(shareUrl()));
     $('#changeLink').addEventListener('click', () => changeSecretLink());
