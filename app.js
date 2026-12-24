@@ -259,17 +259,36 @@
 
   // ---------------------------------------------------------------- backend
 
+  // A phone coming back from sleep or changing networks can leave a request waiting on a dead
+  // connection for a minute. Reads are therefore given up after a while and tried again by the
+  // polling; the limit grows while they keep timing out, so a slow network gets its data too.
+  // Changes have no limit: one that was given up might still have been saved.
+  const READ_LIMIT_MS = 8000;
+  let readLimit = READ_LIMIT_MS;
+
   async function callDatabase(name, body) {
     const headers = { apikey: CFG.key, 'Content-Type': 'application/json' };
     if (CFG.key.startsWith('eyJ')) headers.Authorization = `Bearer ${CFG.key}`;
-    const res = await fetch(`${CFG.url}/rest/v1/rpc/${name}`, { method: 'POST', headers, body: JSON.stringify(body) });
-    if (!res.ok) {
-      let message = `HTTP ${res.status}`;
-      try { message = (await res.json()).message || message; } catch { /* keep status */ }
-      throw new Error(message);
+    const reading = name.startsWith('get_') || name === 'needs_sealing';
+    const limit = readLimit;
+    const control = new AbortController();
+    const timer = reading ? setTimeout(() => {
+      readLimit = Math.min(limit * 2, 4 * READ_LIMIT_MS);
+      control.abort(new Error(`${name} timed out`));
+    }, limit) : 0;
+    try {
+      const res = await fetch(`${CFG.url}/rest/v1/rpc/${name}`, { method: 'POST', headers, body: JSON.stringify(body), signal: control.signal });
+      if (!res.ok) {
+        let message = `HTTP ${res.status}`;
+        try { message = (await res.json()).message || message; } catch { /* keep status */ }
+        throw new Error(message);
+      }
+      const text = await res.text();
+      if (reading) readLimit = READ_LIMIT_MS;
+      return text ? JSON.parse(text) : null;
+    } finally {
+      clearTimeout(timer);
     }
-    const text = await res.text();
-    return text ? JSON.parse(text) : null;
   }
 
   // Calls a database function for a household (the open one unless given): texts going in
@@ -642,33 +661,70 @@
     sealed.add(c);
   }
 
+  let loading = 0; // loads of the whole list under way
+  let loadFailed = false; // the last one failed, so the polling tries again
+
   async function loadAll() {
-    await sealDepartments();
-    await loadDepartments();
-    await Promise.all([loadItems(), loadHistory()]);
-    state.loaded = true;
-    renderAll();
+    loading++;
+    try {
+      await sealDepartments();
+      await loadDepartments();
+      await Promise.all([loadItems(), loadHistory()]);
+      state.loaded = true;
+      loadFailed = false;
+      renderAll();
+    } catch (err) {
+      if (!err.stale) loadFailed = true;
+      throw err;
+    } finally {
+      loading--;
+    }
   }
 
   let pollCount = 0;
-  async function poll() {
-    if (document.hidden || busy > 0 || !state.loaded || document.body.classList.contains('is-dragging')) return;
+  let pollRun = 0; // the number of the newest poll
+  let polling = false;
+  let unshown = false; // data has been loaded that is not on the screen yet
+
+  function showLoaded() {
+    if (!unshown || busy > 0) return;
+    unshown = false;
+    renderMain();
+  }
+
+  // Fetches what others have changed: the items every time, the rest every fifth time. One poll
+  // runs at a time, but a `fresh` one (the app came back to the screen or online) starts at once,
+  // loads everything and makes an older one, perhaps stuck on a dead connection, outdated.
+  async function poll(fresh = false) {
+    if (document.hidden || busy > 0 || document.body.classList.contains('is-dragging')) return;
+    if (!state.loaded) { // the list could not be loaded when it was opened
+      if (code && loadFailed && !loading) await loadAll().catch((err) => console.warn('load failed', err));
+      return;
+    }
+    if (polling && !fresh) return;
+    const run = ++pollRun;
+    polling = true;
     pollCount++;
+    if (fresh) changeCount++;
     const since = changeCount;
     try {
-      let changed = await loadItems(since);
-      if (pollCount % 5 === 0) {
+      // Each part is shown as soon as it is here, so a later one that fails cannot hide it.
+      if (await loadItems(since)) unshown = true;
+      showLoaded();
+      if (run === pollRun && (fresh || pollCount % 5 === 0)) {
         const deps = await loadDepartments(since);
-        const hist = await loadHistory(since);
-        changed = changed || deps || hist;
+        if (deps) unshown = true;
         if (deps && $('#storesDialog').open) renderStoresDialog();
+        if (await loadHistory(since)) unshown = true;
+        showLoaded();
         const before = JSON.stringify([householdNames[code], householdMembers[code]]);
         await Promise.all([loadHouseholdName(code), loadMembers(code)]);
         if (JSON.stringify([householdNames[code], householdMembers[code]]) !== before) renderHouseholds();
       }
-      if (changed && busy === 0) renderMain();
     } catch (err) {
-      console.warn('poll failed', err);
+      if (!err.stale) console.warn('poll failed', err);
+    } finally {
+      if (run === pollRun) polling = false;
     }
   }
 
@@ -2940,8 +2996,10 @@
     window.addEventListener('hashchange', () => {
       if (/ruokakunta=|lista=|ruokakunnat=/.test(location.hash)) openLink(location.hash);
     });
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
-    setInterval(poll, POLL_MS);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(true); });
+    window.addEventListener('pageshow', (event) => { if (event.persisted) poll(true); });
+    window.addEventListener('online', () => poll(true));
+    setInterval(() => poll(), POLL_MS);
   }
 
   async function start() {
